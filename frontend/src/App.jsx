@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiRequest, getWsUrl, loadCachedScore, saveCachedScore } from "./api.js";
+import {
+  apiRequest,
+  getWsUrl,
+  loadAuth,
+  loadCachedScore,
+  saveAuth,
+  saveCachedScore,
+} from "./api.js";
+import AuthModal from "./components/AuthModal.jsx";
+import ChatTab from "./components/ChatTab.jsx";
+import PredictTab from "./components/PredictTab.jsx";
+import TableTab from "./components/TableTab.jsx";
 
 const MATCH_ID = "demo";
 const MAX_FEED_ITEMS = 100;
+const MAX_CHAT_ITEMS = 100;
 const TABS = [
   { id: "live", label: "Live" },
   { id: "predict", label: "Predict" },
@@ -39,8 +51,13 @@ function nextOverFromBall(ball) {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("live");
+  const [auth, setAuth] = useState(() => loadAuth());
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [match, setMatch] = useState(() => loadCachedScore());
   const [balls, setBalls] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [boardLoading, setBoardLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [connState, setConnState] = useState("connecting");
@@ -52,6 +69,18 @@ export default function App() {
   const wsRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const unmountedRef = useRef(false);
+
+  const handleAuth = useCallback((nextAuth) => {
+    setAuth(nextAuth);
+    saveAuth(nextAuth);
+  }, []);
+
+  const addChatMessage = useCallback((msg) => {
+    setChatMessages((prev) => {
+      if (prev.some((m) => m.id === msg.id)) return prev;
+      return [...prev, msg].slice(-MAX_CHAT_ITEMS);
+    });
+  }, []);
 
   const handleBall = useCallback((ball, isReplay) => {
     if (seenSeqRef.current.has(ball.seq)) return;
@@ -130,6 +159,11 @@ export default function App() {
           const msg = JSON.parse(event.data);
           if (msg.type === "ball") {
             handleBall(msg, msg.seq <= sinceValue);
+          } else if (msg.type === "chat") {
+            addChatMessage(msg);
+          } else if (msg.type === "leaderboard" && Array.isArray(msg.leaderboard)) {
+            setLeaderboard(msg.leaderboard);
+            setBoardLoading(false);
           }
         } catch {
           // ignore malformed frames
@@ -150,7 +184,7 @@ export default function App() {
         ws.close();
       };
     },
-    [handleBall]
+    [handleBall, addChatMessage]
   );
 
   useEffect(() => {
@@ -180,6 +214,21 @@ export default function App() {
         connectWs(lastSeqRef.current);
       });
 
+    apiRequest(`/api/matches/${MATCH_ID}/chat`)
+      .then((data) => {
+        if (active && Array.isArray(data.messages)) setChatMessages(data.messages);
+      })
+      .catch(() => {});
+
+    apiRequest(`/api/matches/${MATCH_ID}/leaderboard`)
+      .then((data) => {
+        if (active && Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setBoardLoading(false);
+      });
+
     return () => {
       active = false;
       unmountedRef.current = true;
@@ -207,31 +256,53 @@ export default function App() {
               {match?.title || "Loading match…"}
             </p>
           </div>
-          <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              connState === "live"
-                ? "bg-emerald-500/15 text-emerald-300"
-                : connState === "reconnecting"
-                ? "bg-amber-500/20 text-amber-300"
-                : "bg-slate-800 text-slate-300"
-            }`}
-          >
+
+          <div className="flex shrink-0 items-center gap-2">
             <span
-              className={`h-2 w-2 rounded-full ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold ${
                 connState === "live"
-                  ? "animate-pulse bg-emerald-400"
+                  ? "bg-emerald-500/15 text-emerald-300"
                   : connState === "reconnecting"
-                  ? "bg-amber-400"
-                  : "bg-slate-400"
+                  ? "bg-amber-500/20 text-amber-300"
+                  : "bg-slate-800 text-slate-300"
               }`}
-              aria-hidden="true"
-            />
-            {connState === "live"
-              ? "LIVE"
-              : connState === "reconnecting"
-              ? "Reconnecting…"
-              : "Connecting…"}
-          </span>
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  connState === "live"
+                    ? "animate-pulse bg-emerald-400"
+                    : connState === "reconnecting"
+                    ? "bg-amber-400"
+                    : "bg-slate-400"
+                }`}
+                aria-hidden="true"
+              />
+              {connState === "live"
+                ? "LIVE"
+                : connState === "reconnecting"
+                ? "Retry"
+                : "…"}
+            </span>
+
+            {auth ? (
+              <button
+                type="button"
+                onClick={() => handleAuth(null)}
+                title="Sign out"
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              >
+                {auth.user.name.split(" ")[0]} · Out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-2.5 flex items-end justify-between rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5">
@@ -339,12 +410,43 @@ export default function App() {
           </section>
         )}
 
-        {activeTab !== "live" && (
+        {activeTab === "predict" && (
+          <PredictTab
+            matchId={MATCH_ID}
+            nextOver={match?.nextOver}
+            auth={auth}
+            onRequireAuth={() => setShowAuthModal(true)}
+          />
+        )}
+
+        {activeTab === "table" && (
+          <TableTab
+            leaderboard={leaderboard}
+            loading={boardLoading}
+            currentUserId={auth?.user?.id}
+          />
+        )}
+
+        {activeTab === "chat" && (
+          <ChatTab
+            matchId={MATCH_ID}
+            messages={chatMessages}
+            auth={auth}
+            onRequireAuth={() => setShowAuthModal(true)}
+            onSent={addChatMessage}
+          />
+        )}
+
+        {activeTab === "ask" && (
           <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center text-sm text-slate-400">
-            Coming in the next phase.
+            Ask the match arrives in Phase 5.
           </section>
         )}
       </main>
+
+      {showAuthModal && (
+        <AuthModal onClose={() => setShowAuthModal(false)} onAuth={handleAuth} />
+      )}
     </div>
   );
 }

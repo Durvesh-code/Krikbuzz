@@ -12,10 +12,12 @@ from fastapi.staticfiles import StaticFiles
 
 from app.auth import router as auth_router
 from app.auth import seed_admin
+from app.chat import router as chat_router
 from app.config import load_settings
 from app.db import close_pool, init_pool
 from app.hub import RealtimeHub
 from app.matches import router as matches_router
+from app.predictions import router as predictions_router
 from app.script import DEMO_MATCH_ID, DEMO_TITLE, TEAM_A, TEAM_B
 from app.simulator import run_simulator_loop
 
@@ -75,6 +77,8 @@ app.state.settings = settings
 app.state.hub = hub
 app.include_router(auth_router)
 app.include_router(matches_router)
+app.include_router(predictions_router)
+app.include_router(chat_router)
 
 # Compress HTTP responses to stay comfortably inside Render's free bandwidth limit.
 app.add_middleware(GZipMiddleware, minimum_size=500)
