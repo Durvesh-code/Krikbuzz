@@ -9,8 +9,11 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.auth import router as auth_router
+from app.auth import seed_admin
 from app.config import load_settings
 from app.db import close_pool, init_pool
+from app.script import DEMO_MATCH_ID, DEMO_TITLE, TEAM_A, TEAM_B
 
 logging.basicConfig(
     level=logging.INFO,
@@ -22,14 +25,33 @@ settings = load_settings()
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(application: FastAPI):
     logger.info("Starting Krikbuzz Live instance=%s", settings.instance_id)
-    await init_pool(settings)
+    pool = await init_pool(settings)
+    if pool is not None:
+        try:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO matches (id, title, team_a, team_b)
+                    VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    DEMO_MATCH_ID,
+                    DEMO_TITLE,
+                    TEAM_A,
+                    TEAM_B,
+                )
+            await seed_admin(pool, settings)
+        except Exception:
+            logger.exception("Startup DB seed skipped (run schema.sql if tables are missing).")
     yield
     await close_pool()
 
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
+app.state.settings = settings
+app.include_router(auth_router)
 
 # Compress HTTP responses to stay comfortably inside Render's free bandwidth limit.
 app.add_middleware(GZipMiddleware, minimum_size=500)
