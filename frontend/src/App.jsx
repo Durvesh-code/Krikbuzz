@@ -1,145 +1,350 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiRequest, getWsUrl, loadCachedScore, saveCachedScore } from "./api.js";
 
-function getWsUrl() {
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}/ws`;
+const MATCH_ID = "demo";
+const MAX_FEED_ITEMS = 100;
+const TABS = [
+  { id: "live", label: "Live" },
+  { id: "predict", label: "Predict" },
+  { id: "table", label: "Table" },
+  { id: "chat", label: "Chat" },
+  { id: "ask", label: "Ask" },
+];
+
+function badgeInfo(ball) {
+  if (ball.isWicket) return { text: "W", cls: "bg-rose-500 text-white" };
+  if (ball.extraType === "wide") return { text: `${ball.extraRuns}wd`, cls: "bg-amber-500/90 text-slate-950" };
+  if (ball.extraType === "no_ball") {
+    const total = ball.runs + ball.extraRuns;
+    return { text: `${total}nb`, cls: "bg-amber-500/90 text-slate-950" };
+  }
+  if (ball.extraType === "bye") return { text: `${ball.extraRuns}b`, cls: "bg-sky-500/85 text-slate-950" };
+  if (ball.extraType === "leg_bye") return { text: `${ball.extraRuns}lb`, cls: "bg-sky-500/85 text-slate-950" };
+  if (ball.runs === 6) return { text: "6", cls: "bg-purple-500 text-white" };
+  if (ball.runs === 4) return { text: "4", cls: "bg-emerald-500 text-slate-950" };
+  if (ball.runs === 0) return { text: "•", cls: "bg-slate-700 text-slate-200" };
+  return { text: String(ball.runs), cls: "bg-slate-600 text-white" };
+}
+
+function nextOverFromBall(ball) {
+  const isLegal = ball.extraType !== "wide" && ball.extraType !== "no_ball";
+  const [ov, bl] = ball.score.overs.split(".").map(Number);
+  const legalBalls = ov * 6 + bl;
+  const inningsEnded = ball.score.wickets >= 10 || (isLegal && legalBalls >= 120);
+  if (inningsEnded) {
+    return ball.innings === 1 ? { innings: 2, over: 1 } : { innings: 1, over: 1 };
+  }
+  return { innings: ball.innings, over: ball.over + 1 };
 }
 
 export default function App() {
-  const [health, setHealth] = useState({ state: "loading", status: "", instanceId: "" });
-  const [wsState, setWsState] = useState("connecting");
-  const [input, setInput] = useState("hello krikbuzz");
-  const [echoes, setEchoes] = useState([]);
-  const socketRef = useRef(null);
+  const [activeTab, setActiveTab] = useState("live");
+  const [match, setMatch] = useState(() => loadCachedScore());
+  const [balls, setBalls] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [connState, setConnState] = useState("connecting");
+  const [announcement, setAnnouncement] = useState("");
+
+  const lastSeqRef = useRef(0);
+  const seenSeqRef = useRef(new Set());
+  const retryAttemptRef = useRef(0);
+  const wsRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+  const unmountedRef = useRef(false);
+
+  const handleBall = useCallback((ball, isReplay) => {
+    if (seenSeqRef.current.has(ball.seq)) return;
+    seenSeqRef.current.add(ball.seq);
+    if (seenSeqRef.current.size > 400) {
+      seenSeqRef.current = new Set(Array.from(seenSeqRef.current).slice(-200));
+    }
+
+    if (ball.seq > lastSeqRef.current) {
+      lastSeqRef.current = ball.seq;
+    }
+
+    setBalls((prev) => {
+      const next = [ball, ...prev];
+      next.sort((a, b) => b.seq - a.seq);
+      return next.slice(0, MAX_FEED_ITEMS);
+    });
+
+    setMatch((prev) => {
+      const updated = {
+        id: ball.matchId,
+        title: prev?.title || "Mumbai Mavericks vs Bengaluru Blazers",
+        teamA: prev?.teamA || "Mumbai Mavericks",
+        teamB: prev?.teamB || "Bengaluru Blazers",
+        cycle: ball.cycle,
+        innings: ball.innings,
+        runs: ball.score.runs,
+        wickets: ball.score.wickets,
+        overs: ball.score.overs,
+        runRate: ball.score.runRate,
+        target: ball.innings === 1 ? null : prev?.target ?? null,
+        lastSeq: ball.seq,
+        nextOver: nextOverFromBall(ball),
+      };
+      saveCachedScore(updated);
+      return updated;
+    });
+
+    if (!isReplay) {
+      const isLegal = ball.extraType !== "wide" && ball.extraType !== "no_ball";
+      if (ball.isWicket) {
+        setAnnouncement(`Wicket! ${ball.commentary}. Score ${ball.score.runs} for ${ball.score.wickets}.`);
+      } else if (ball.runs === 6 || ball.runs === 4) {
+        setAnnouncement(`${ball.runs === 6 ? "Six" : "Four"}! ${ball.batter}. Score ${ball.score.runs} for ${ball.score.wickets}.`);
+      } else if (isLegal && ball.ball === 6) {
+        setAnnouncement(`End of over ${ball.over}. Score ${ball.score.runs} for ${ball.score.wickets}.`);
+      }
+    }
+  }, []);
+
+  const connectWs = useCallback(
+    (initialSince) => {
+      if (unmountedRef.current) return;
+      if (wsRef.current) {
+        try {
+          wsRef.current.close();
+        } catch {
+          // ignore
+        }
+      }
+
+      const sinceValue = initialSince !== undefined ? initialSince : lastSeqRef.current;
+      const ws = new WebSocket(getWsUrl(MATCH_ID, Math.max(0, sinceValue)));
+      wsRef.current = ws;
+      setConnState((prev) => (prev === "live" ? "reconnecting" : "connecting"));
+
+      ws.onopen = () => {
+        if (unmountedRef.current) return;
+        retryAttemptRef.current = 0;
+        setConnState("live");
+        setError("");
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === "ball") {
+            handleBall(msg, msg.seq <= sinceValue);
+          }
+        } catch {
+          // ignore malformed frames
+        }
+      };
+
+      ws.onclose = () => {
+        if (unmountedRef.current) return;
+        setConnState("reconnecting");
+        const exp = Math.min(15000, 1000 * Math.pow(2, retryAttemptRef.current));
+        const jitter = Math.floor(Math.random() * 500);
+        retryAttemptRef.current += 1;
+        reconnectTimerRef.current = window.setTimeout(() => connectWs(), exp + jitter);
+      };
+
+      ws.onerror = () => {
+        if (unmountedRef.current) return;
+        ws.close();
+      };
+    },
+    [handleBall]
+  );
 
   useEffect(() => {
+    unmountedRef.current = false;
     let active = true;
-    fetch("/api/health")
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+
+    apiRequest("/api/matches")
+      .then((data) => {
         if (!active) return;
-        setHealth({
-          state: "ok",
-          status: data.status,
-          instanceId: res.headers.get("X-Instance-Id") || "unknown",
-        });
+        const found = data.matches?.find((m) => m.id === MATCH_ID) || data.matches?.[0];
+        if (!found) {
+          setError("No live match found.");
+          setLoading(false);
+          return;
+        }
+        setMatch(found);
+        saveCachedScore(found);
+        const startSince = Math.max(0, (found.lastSeq || 0) - 30);
+        lastSeqRef.current = startSince;
+        setLoading(false);
+        connectWs(startSince);
       })
       .catch((err) => {
         if (!active) return;
-        setHealth({ state: "error", status: err.message, instanceId: "" });
+        setError(err.message || "Unable to reach match server.");
+        setLoading(false);
+        connectWs(lastSeqRef.current);
       });
 
     return () => {
       active = false;
+      unmountedRef.current = true;
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      if (wsRef.current) wsRef.current.close();
     };
-  }, []);
+  }, [connectWs]);
 
-  useEffect(() => {
-    const ws = new WebSocket(getWsUrl());
-    socketRef.current = ws;
-
-    ws.onopen = () => {
-      setWsState("connected");
-      ws.send("ping from client");
-    };
-    ws.onmessage = (event) => {
-      setEchoes((prev) => [event.data, ...prev].slice(0, 5));
-    };
-    ws.onerror = () => setWsState("error");
-    ws.onclose = () => setWsState("closed");
-
-    return () => {
-      ws.close();
-      socketRef.current = null;
-    };
-  }, []);
-
-  function sendEcho(event) {
-    event.preventDefault();
-    const text = input.trim();
-    const ws = socketRef.current;
-    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(text);
-    setInput("");
-  }
+  const battingTeam = match ? (match.innings === 1 ? match.teamA : match.teamB) : "";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-4 py-8">
-      <header className="flex items-center justify-between border-b border-slate-800 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-emerald-400">
-            Krikbuzz Live
-          </h1>
-          <p className="text-sm text-slate-400">Phase 1 skeleton check</p>
+    <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-slate-950 text-slate-100">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+
+      {/* Sticky scoreboard */}
+      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 px-4 pt-3 pb-2 backdrop-blur">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-bold tracking-tight text-emerald-400">
+              Krikbuzz Live
+            </h1>
+            <p className="truncate text-xs text-slate-400">
+              {match?.title || "Loading match…"}
+            </p>
+          </div>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              connState === "live"
+                ? "bg-emerald-500/15 text-emerald-300"
+                : connState === "reconnecting"
+                ? "bg-amber-500/20 text-amber-300"
+                : "bg-slate-800 text-slate-300"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                connState === "live"
+                  ? "animate-pulse bg-emerald-400"
+                  : connState === "reconnecting"
+                  ? "bg-amber-400"
+                  : "bg-slate-400"
+              }`}
+              aria-hidden="true"
+            />
+            {connState === "live"
+              ? "LIVE"
+              : connState === "reconnecting"
+              ? "Reconnecting…"
+              : "Connecting…"}
+          </span>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-          Online
-        </span>
+
+        <div className="mt-2.5 flex items-end justify-between rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5">
+          <div>
+            <p className="text-[11px] font-medium tracking-wide text-slate-400 uppercase">
+              {battingTeam || "Innings"} · Inn {match?.innings ?? 1}
+              {match?.cycle ? ` · Match #${match.cycle}` : ""}
+            </p>
+            <p className="mt-0.5 text-3xl font-extrabold tabular-nums tracking-tight text-white">
+              {match ? `${match.runs}/${match.wickets}` : "—"}
+              <span className="ml-2 text-base font-semibold text-slate-400">
+                ({match?.overs ?? "0.0"})
+              </span>
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] text-slate-400 uppercase">CRR</p>
+            <p className="font-mono text-lg font-bold tabular-nums text-emerald-300">
+              {match ? Number(match.runRate).toFixed(2) : "0.00"}
+            </p>
+          </div>
+        </div>
+
+        <nav role="tablist" aria-label="Match sections" className="mt-2.5 grid grid-cols-5 gap-1">
+          {TABS.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                  selected
+                    ? "bg-emerald-500 text-slate-950"
+                    : "bg-slate-900 text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4" aria-label="API health">
-        <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-          API Health
-        </h2>
-        {health.state === "loading" && (
-          <p className="mt-2 text-sm text-slate-300">Checking /api/health…</p>
-        )}
-        {health.state === "error" && (
-          <p className="mt-2 text-sm text-rose-400">Error: {health.status}</p>
-        )}
-        {health.state === "ok" && (
-          <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-            <dt className="text-slate-400">Status</dt>
-            <dd className="font-mono text-emerald-300">{health.status}</dd>
-            <dt className="text-slate-400">Instance</dt>
-            <dd className="truncate font-mono text-slate-200">{health.instanceId}</dd>
-          </dl>
-        )}
-      </section>
-
-      <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4" aria-label="WebSocket echo">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-            WebSocket /ws Echo
-          </h2>
-          <span className="font-mono text-xs text-slate-300">{wsState}</span>
-        </div>
-
-        <form onSubmit={sendEcho} className="mt-3 flex gap-2">
-          <label htmlFor="ws-input" className="sr-only">
-            Echo message
-          </label>
-          <input
-            id="ws-input"
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Send a test message"
-            className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={wsState !== "connected"}
-            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 disabled:opacity-50"
+      <main className="flex-1 px-4 py-4">
+        {error && (
+          <div
+            role="alert"
+            className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
           >
-            Send
-          </button>
-        </form>
+            {error}
+          </div>
+        )}
 
-        <ul className="mt-3 space-y-2 text-xs font-mono text-slate-300">
-          {echoes.length === 0 ? (
-            <li className="text-slate-500">Waiting for echo frame…</li>
-          ) : (
-            echoes.map((msg, i) => (
-              <li key={i} className="break-all rounded-lg bg-slate-950 px-3 py-2">
-                {msg}
-              </li>
-            ))
-          )}
-        </ul>
-      </section>
-    </main>
+        {activeTab === "live" && (
+          <section aria-label="Ball by ball feed" className="space-y-2.5">
+            {loading && balls.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400">
+                Loading live deliveries…
+              </p>
+            ) : balls.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400">
+                Waiting for the first ball…
+              </p>
+            ) : (
+              balls.map((ball) => {
+                const badge = badgeInfo(ball);
+                return (
+                  <article
+                    key={ball.seq}
+                    className={`rounded-xl border px-3 py-2.5 ${
+                      ball.isWicket
+                        ? "border-rose-500/50 bg-rose-950/25"
+                        : ball.runs === 6 || ball.runs === 4
+                        ? "border-emerald-500/40 bg-emerald-950/20"
+                        : "border-slate-800 bg-slate-900/70"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${badge.cls}`}
+                      >
+                        {badge.text}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                          <span className="font-mono font-semibold text-slate-200">
+                            {ball.over - 1}.{ball.ball} · Inn {ball.innings}
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            {ball.score.runs}/{ball.score.wickets} ({ball.score.overs})
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm leading-snug text-slate-100">
+                          {ball.commentary}
+                        </p>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </section>
+        )}
+
+        {activeTab !== "live" && (
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center text-sm text-slate-400">
+            Coming in the next phase.
+          </section>
+        )}
+      </main>
+    </div>
   );
 }

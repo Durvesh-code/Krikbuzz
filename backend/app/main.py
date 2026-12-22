@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,7 +14,10 @@ from app.auth import router as auth_router
 from app.auth import seed_admin
 from app.config import load_settings
 from app.db import close_pool, init_pool
+from app.hub import RealtimeHub
+from app.matches import router as matches_router
 from app.script import DEMO_MATCH_ID, DEMO_TITLE, TEAM_A, TEAM_B
+from app.simulator import run_simulator_loop
 
 logging.basicConfig(
     level=logging.INFO,
@@ -22,12 +26,16 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 settings = load_settings()
+hub = RealtimeHub()
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     logger.info("Starting Krikbuzz Live instance=%s", settings.instance_id)
     pool = await init_pool(settings)
+    application.state.hub = hub
+    application.state.simulator_task = None
+
     if pool is not None:
         try:
             async with pool.acquire() as conn:
@@ -43,15 +51,30 @@ async def lifespan(application: FastAPI):
                     TEAM_B,
                 )
             await seed_admin(pool, settings)
+            application.state.simulator_task = asyncio.create_task(
+                run_simulator_loop(pool, hub, settings)
+            )
         except Exception:
             logger.exception("Startup DB seed skipped (run schema.sql if tables are missing).")
+
     yield
+
+    sim_task = application.state.simulator_task
+    if sim_task is not None:
+        sim_task.cancel()
+        try:
+            await sim_task
+        except asyncio.CancelledError:
+            pass
+    await hub.close()
     await close_pool()
 
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
 app.state.settings = settings
+app.state.hub = hub
 app.include_router(auth_router)
+app.include_router(matches_router)
 
 # Compress HTTP responses to stay comfortably inside Render's free bandwidth limit.
 app.add_middleware(GZipMiddleware, minimum_size=500)
@@ -68,24 +91,6 @@ async def add_instance_header(request: Request, call_next):
 async def health():
     # Intentionally performs no DB call so health checks stay fast and isolated.
     return {"status": "ok"}
-
-
-@app.websocket("/ws")
-async def websocket_echo(websocket: WebSocket):
-    """Phase 1 echo socket. Replaced by the match hub with replay in Phase 3."""
-    await websocket.accept()
-    try:
-        while True:
-            message = await websocket.receive_text()
-            await websocket.send_json(
-                {
-                    "type": "echo",
-                    "message": message,
-                    "instanceId": settings.instance_id,
-                }
-            )
-    except WebSocketDisconnect:
-        pass
 
 
 def _mount_frontend(application: FastAPI, static_dir: Path) -> None:
