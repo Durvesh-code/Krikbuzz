@@ -25,10 +25,10 @@ _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 _JSON_OBJ_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
-def _providers(settings: Settings) -> list[dict[str, Any]]:
-    chain: list[dict[str, Any]] = []
+def _providers(settings: Settings, *, prefer_fast: bool = False) -> list[dict[str, Any]]:
+    gemini: list[dict[str, Any]] = []
     if settings.gemini_api_key:
-        chain.append(
+        gemini.append(
             {
                 "name": "gemini-3.5-flash-lite",
                 "url": GEMINI_CHAT_URL,
@@ -37,7 +37,7 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "extra": {"reasoning_effort": "minimal"},
             }
         )
-        chain.append(
+        gemini.append(
             {
                 "name": "gemini-3.1-flash-lite",
                 "url": GEMINI_CHAT_URL,
@@ -46,8 +46,10 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "extra": {"reasoning_effort": "minimal"},
             }
         )
+
+    groq: list[dict[str, Any]] = []
     if settings.groq_api_key:
-        chain.append(
+        groq.append(
             {
                 "name": "groq-gpt-oss-20b",
                 "url": GROQ_CHAT_URL,
@@ -56,8 +58,10 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "extra": {"reasoning_effort": "low"},
             }
         )
+
+    openrouter: list[dict[str, Any]] = []
     if settings.openrouter_api_key:
-        chain.append(
+        openrouter.append(
             {
                 "name": f"openrouter-{settings.openrouter_model}",
                 "url": OPENROUTER_CHAT_URL,
@@ -66,7 +70,12 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "extra": {},
             }
         )
-    return chain
+
+    # Interactive calls (chat moderation, Ask) prefer low-latency Groq first so
+    # sequential chat bursts stay well inside the 10s sliding rate-limit window.
+    if prefer_fast:
+        return groq + gemini + openrouter
+    return gemini + groq + openrouter
 
 
 def extract_json_object(raw: str | None) -> dict[str, Any] | None:
@@ -97,9 +106,10 @@ async def chat_completion(
     timeout_s: float = 4.0,
     max_tokens: int = 512,
     total_budget_s: float | None = None,
+    prefer_fast: bool = False,
 ) -> str | None:
-    """Call Gemini Flash-Lite then Groq in order; return None if every provider fails."""
-    providers = _providers(settings)
+    """Call providers in priority order; return None if every provider fails."""
+    providers = _providers(settings, prefer_fast=prefer_fast)
     if not providers:
         return None
 
@@ -166,9 +176,10 @@ async def moderate_chat(text: str, settings: Settings) -> bool | None:
     raw = await chat_completion(
         messages,
         settings,
-        timeout_s=3.5,
+        timeout_s=1.2,
         max_tokens=256,
-        total_budget_s=5.0,
+        total_budget_s=1.5,
+        prefer_fast=True,
     )
     parsed = extract_json_object(raw)
     if parsed is None or not isinstance(parsed.get("abusive"), bool):

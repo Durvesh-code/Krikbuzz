@@ -156,7 +156,14 @@ async def classify_question(question: str, settings: Any) -> dict[str, Any]:
         },
         {"role": "user", "content": question},
     ]
-    raw = await chat_completion(messages, settings, timeout_s=3.5, max_tokens=200)
+    raw = await chat_completion(
+        messages,
+        settings,
+        timeout_s=2.5,
+        max_tokens=200,
+        total_budget_s=4.0,
+        prefer_fast=True,
+    )
     parsed = extract_json_object(raw)
     if not parsed:
         return classify_question_local(question)

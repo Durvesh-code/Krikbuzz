@@ -116,6 +116,14 @@ def test_llm_provider_fallback_order():
         "openrouter-openrouter/free",
     ]
 
+    fast_names = [p["name"] for p in _providers(all_keys, prefer_fast=True)]
+    assert fast_names == [
+        "groq-gpt-oss-20b",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "openrouter-openrouter/free",
+    ]
+
     only_openrouter = Settings(
         gemini_api_key="",
         groq_api_key="",

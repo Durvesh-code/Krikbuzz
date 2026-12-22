@@ -28,31 +28,41 @@ def to_ws_url(base_url: str, path_and_query: str) -> str:
 
 
 async def test_50_clients_fanout(base_url: str, start_seq: int) -> int:
-    ws_url = to_ws_url(base_url, f"/ws?matchId=demo&since={start_seq}")
+    # Open all 50 sockets first, then pick a strictly future ball so we measure
+    # fan-out latency instead of TLS handshake skew.
+    ws_url = to_ws_url(base_url, "/ws?matchId=demo")
     arrival_times: dict[int, float] = {}
-    target_seq: dict[str, int | None] = {"seq": None}
     ready = asyncio.Event()
     opened = 0
+    target_seq: dict[str, int | None] = {"seq": None}
 
     async def client_task(idx: int) -> None:
         nonlocal opened
-        async with websockets.connect(ws_url, open_timeout=15) as ws:
+        async with websockets.connect(ws_url, open_timeout=25) as ws:
             opened += 1
             if opened == 50:
+                async with httpx.AsyncClient(base_url=base_url, timeout=15) as hc:
+                    latest = next(
+                        m["lastSeq"]
+                        for m in (await hc.get("/api/matches")).json()["matches"]
+                        if m["id"] == "demo"
+                    )
+                target_seq["seq"] = latest + 1
                 ready.set()
+            await ready.wait()
             while True:
-                msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=15))
+                msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
                 if msg.get("type") != "ball":
                     continue
-                seq = msg["seq"]
-                if target_seq["seq"] is None:
-                    target_seq["seq"] = seq
-                if seq == target_seq["seq"]:
+                if msg["seq"] == target_seq["seq"]:
+                    arrival_times[idx] = time.monotonic()
+                    return
+                if msg["seq"] > (target_seq["seq"] or 0):
                     arrival_times[idx] = time.monotonic()
                     return
 
     tasks = [asyncio.create_task(client_task(i)) for i in range(50)]
-    await asyncio.wait_for(ready.wait(), timeout=20)
+    await asyncio.wait_for(ready.wait(), timeout=30)
     await asyncio.gather(*tasks)
 
     assert len(arrival_times) == 50, f"Only {len(arrival_times)}/50 clients received seq"

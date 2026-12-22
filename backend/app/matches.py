@@ -20,6 +20,8 @@ router = APIRouter(tags=["matches"])
 
 MAX_REPLAY_BALLS = 5000
 REPLAY_CHUNK_SIZE = 500
+# Cache confirmed match IDs in memory to avoid 50 redundant DB lookups on WS reconnect storms.
+_known_match_ids: set[str] = set()
 
 
 def template_commentary(
@@ -108,7 +110,19 @@ async def ensure_match_exists(conn: asyncpg.Connection, match_id: str) -> asyncp
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Match not found")
+    _known_match_ids.add(match_id)
     return row
+
+
+async def match_exists_cached(pool: asyncpg.Pool, match_id: str) -> bool:
+    if match_id in _known_match_ids:
+        return True
+    async with pool.acquire() as conn:
+        exists = await conn.fetchval("SELECT 1 FROM matches WHERE id = $1", match_id)
+    if exists:
+        _known_match_ids.add(match_id)
+        return True
+    return False
 
 
 @router.get("/api/matches")
@@ -252,10 +266,8 @@ async def websocket_match(websocket: WebSocket):
         await websocket.close(code=1011, reason="Database unavailable")
         return
 
-    # Borrow, validate match exists, and immediately release before accepting socket.
-    async with pool.acquire() as conn:
-        exists = await conn.fetchval("SELECT 1 FROM matches WHERE id = $1", match_id)
-    if not exists:
+    # Use in-memory match cache so 50 concurrent sockets don't queue on Postgres.
+    if not await match_exists_cached(pool, match_id):
         await websocket.close(code=1008, reason="Match not found")
         return
 
@@ -280,13 +292,24 @@ async def websocket_match(websocket: WebSocket):
     try:
         # Step 2: replay missed balls in chunks of 500, borrowing/releasing DB per chunk.
         if since is not None:
-            async with pool.acquire() as conn:
-                max_seq = await conn.fetchval(
-                    "SELECT COALESCE(MAX(seq), 0) FROM balls WHERE match_id = $1",
-                    match_id,
-                )
-            cursor = max(since, int(max_seq) - MAX_REPLAY_BALLS)
-            replayed = 0
+            latest_cached = hub.last_seq.get(match_id)
+            if latest_cached is not None and since >= latest_cached:
+                # Client is already caught up — skip DB replay queries completely.
+                cursor = latest_cached
+                replayed = MAX_REPLAY_BALLS
+            else:
+                if latest_cached is not None:
+                    max_seq = latest_cached
+                else:
+                    async with pool.acquire() as conn:
+                        max_seq = int(
+                            await conn.fetchval(
+                                "SELECT COALESCE(MAX(seq), 0) FROM balls WHERE match_id = $1",
+                                match_id,
+                            )
+                        )
+                cursor = max(since, max_seq - MAX_REPLAY_BALLS)
+                replayed = 0
             while replayed < MAX_REPLAY_BALLS and not receiver.done():
                 batch_limit = min(REPLAY_CHUNK_SIZE, MAX_REPLAY_BALLS - replayed)
                 async with pool.acquire() as conn:

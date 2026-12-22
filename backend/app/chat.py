@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.auth import get_current_user
 from app.db import get_pool
 from app.hub import RealtimeHub
-from app.matches import ensure_match_exists
+from app.matches import ensure_match_exists, match_exists_cached
 from app.ratelimit import SlidingWindowLimiter
 
 router = APIRouter(tags=["chat"])
@@ -93,8 +93,8 @@ def _require_pool() -> asyncpg.Pool:
 @router.get("/api/matches/{match_id}/chat")
 async def list_chat(match_id: str):
     pool = _require_pool()
-    async with pool.acquire() as conn:
-        await ensure_match_exists(conn, match_id)
+    if not await match_exists_cached(pool, match_id):
+        raise HTTPException(status_code=404, detail="Match not found")
         rows = await conn.fetch(
             """
             SELECT m.id, m.match_id, m.user_id, u.name, m.text, m.created_at
@@ -129,8 +129,8 @@ async def post_chat(
     user: dict[str, Any] = Depends(get_current_user),
 ):
     pool = _require_pool()
-    async with pool.acquire() as conn:
-        await ensure_match_exists(conn, match_id)
+    if not await match_exists_cached(pool, match_id):
+        raise HTTPException(status_code=404, detail="Match not found")
 
     # Record attempt BEFORE moderation so abusive spam still hits the 10s rate limit.
     allowed = await chat_limiter.allow(user["id"])

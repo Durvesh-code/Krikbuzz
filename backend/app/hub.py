@@ -18,6 +18,7 @@ class RealtimeHub:
 
     def __init__(self) -> None:
         self._rooms: dict[str, dict[asyncio.Queue[str], WebSocket]] = {}
+        self.last_seq: dict[str, int] = {}
         self._redis = None
         self._pubsub = None
         self._listener_task: asyncio.Task[None] | None = None
@@ -65,6 +66,8 @@ class RealtimeHub:
         # Only ball frames are allowed to carry a "seq" field.
         if event.get("type") != "ball" and "seq" in event:
             raise ValueError(f"Non-ball frame '{event.get('type')}' must not include 'seq'")
+        if event.get("type") == "ball" and isinstance(event.get("seq"), int):
+            self.last_seq[match_id] = max(self.last_seq.get(match_id, 0), event["seq"])
         payload = json.dumps(event, separators=(",", ":"))
         if self._redis is not None:
             try:

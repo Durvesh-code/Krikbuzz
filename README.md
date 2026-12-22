@@ -2,7 +2,7 @@
 
 A mobile-first, real-time cricket match centre with AI commentary, grounded match Q&A, over-by-over predictions, live leaderboard, and moderated fan chat.
 
-- **Live URL:** _`<add your deployed Render URL here before submitting>`_
+- **Live URL:** https://krikbuzz-3ox3.onrender.com
 - **Demo match ID:** `demo` (`Mumbai Mavericks vs Bengaluru Blazers`, looping continuously every ~2.5s per delivery)
 
 ## Features
