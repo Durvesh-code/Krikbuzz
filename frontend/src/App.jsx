@@ -26,7 +26,6 @@ import TableTab from "./components/TableTab.jsx";
 
 const MATCH_ID = "demo";
 const MAX_FEED_ITEMS = 100;
-const BALLS_PER_PAGE = 6;
 const MAX_CHAT_ITEMS = 100;
 
 const MOBILE_TABS = [
@@ -145,7 +144,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("live");
   const [desktopLeftTab, setDesktopLeftTab] = useState("live");
   const [desktopRightTab, setDesktopRightTab] = useState("predict");
-  const [feedPage, setFeedPage] = useState(0);
+  const [selectedOverKey, setSelectedOverKey] = useState(null);
 
   const [auth, setAuth] = useState(() => loadAuth());
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -495,15 +494,51 @@ export default function App() {
         </aside>
       )}
 
-      {/* Single-surface hairline ball-by-ball feed (6 per page) */}
+      {/* Single-surface hairline ball-by-ball feed (grouped by over) */}
       {(() => {
-        const totalPages = Math.max(1, Math.ceil(balls.length / BALLS_PER_PAGE));
-        const safePage = Math.min(feedPage, totalPages - 1);
-        const startIdx = safePage * BALLS_PER_PAGE;
-        const pageBalls = balls.slice(startIdx, startIdx + BALLS_PER_PAGE);
-        const endIdx = startIdx + pageBalls.length;
-        const canPrev = safePage > 0;
-        const canNext = safePage < totalPages - 1;
+        // Group newest-first balls into overs: overGroups[0] is the current live over.
+        const overGroups = [];
+        const groupByKey = new Map();
+        for (const ball of balls) {
+          const key = `${ball.cycle}-${ball.innings}-${ball.over}`;
+          let group = groupByKey.get(key);
+          if (!group) {
+            group = {
+              key,
+              cycle: ball.cycle,
+              innings: ball.innings,
+              over: ball.over,
+              balls: [],
+              runs: 0,
+              wickets: 0,
+            };
+            groupByKey.set(key, group);
+            overGroups.push(group);
+          }
+          group.balls.push(ball);
+          group.runs += ball.runs + ball.extraRuns;
+          if (ball.isWicket) group.wickets += 1;
+        }
+
+        const matchedIdx =
+          selectedOverKey === null
+            ? 0
+            : overGroups.findIndex((g) => g.key === selectedOverKey);
+        const currentIdx = matchedIdx === -1 ? 0 : matchedIdx;
+        const activeGroup = overGroups[currentIdx] || null;
+        const isLiveOver = currentIdx === 0;
+        // Timeline direction: "<" steps to older over (higher index), ">" to newer over (lower index).
+        const canGoOlder = currentIdx < overGroups.length - 1;
+        const canGoNewer = currentIdx > 0;
+
+        const goOlder = () => {
+          if (canGoOlder) setSelectedOverKey(overGroups[currentIdx + 1].key);
+        };
+        const goNewer = () => {
+          if (!canGoNewer) return;
+          const nextIdx = currentIdx - 1;
+          setSelectedOverKey(nextIdx === 0 ? null : overGroups[nextIdx].key);
+        };
 
         return (
           <section
@@ -512,39 +547,51 @@ export default function App() {
           >
             <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#161619] px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-2">
-                <h2 className="truncate text-xs font-medium text-zinc-300">
-                  Ball-by-ball commentary
+                <h2 className="truncate text-xs font-medium text-zinc-200">
+                  {activeGroup ? (
+                    <>
+                      <span className="font-mono-num font-semibold text-white">
+                        Over {activeGroup.over}
+                      </span>
+                      <span className="text-[#71717A]"> · Inn {activeGroup.innings}</span>
+                      <span className="font-mono-num text-[#A1A1AA]">
+                        {" "}· {activeGroup.runs} {activeGroup.runs === 1 ? "run" : "runs"}
+                        {activeGroup.wickets > 0 ? `, ${activeGroup.wickets}W` : ""}
+                      </span>
+                    </>
+                  ) : (
+                    "Ball-by-ball commentary"
+                  )}
                 </h2>
-                {safePage > 0 && (
+                {!isLiveOver && activeGroup && (
                   <button
                     type="button"
-                    onClick={() => setFeedPage(0)}
+                    onClick={() => setSelectedOverKey(null)}
                     className="shrink-0 rounded border border-white/[0.12] bg-[#18181B] px-1.5 py-0.5 text-[10px] font-medium text-white transition hover:bg-white hover:text-[#09090B] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                   >
-                    Latest
+                    Live
                   </button>
                 )}
               </div>
 
-              {balls.length > 0 && (
+              {activeGroup && (
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="font-mono-num mr-1 text-[11px] text-[#A1A1AA]">
-                    {safePage + 1}/{totalPages}
-                  </span>
                   <button
                     type="button"
-                    disabled={!canPrev}
-                    onClick={() => setFeedPage((p) => Math.max(0, p - 1))}
-                    aria-label="Show newer deliveries"
+                    disabled={!canGoOlder}
+                    onClick={goOlder}
+                    aria-label="Previous over (older)"
+                    title="Previous over"
                     className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] bg-[#18181B] text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     <IconChevronLeft className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
-                    disabled={!canNext}
-                    onClick={() => setFeedPage((p) => Math.min(totalPages - 1, p + 1))}
-                    aria-label="Show older deliveries"
+                    disabled={!canGoNewer}
+                    onClick={goNewer}
+                    aria-label="Next over (newer)"
+                    title="Next over"
                     className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] bg-[#18181B] text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     <IconChevronRight className="h-3.5 w-3.5" />
@@ -553,18 +600,18 @@ export default function App() {
               )}
             </div>
 
-            {loading && balls.length === 0 ? (
+            {loading && !activeGroup ? (
               <p className="px-4 py-12 text-center text-sm text-zinc-400">
                 Loading live deliveries…
               </p>
-            ) : balls.length === 0 ? (
+            ) : !activeGroup ? (
               <p className="px-4 py-12 text-center text-sm text-zinc-400">
                 Waiting for the next delivery…
               </p>
             ) : (
               <>
                 <ul className="divide-y divide-white/[0.06]">
-                  {pageBalls.map((ball) => {
+                  {activeGroup.balls.map((ball) => {
                     const v = ballVisual(ball);
                     return (
                       <li
@@ -600,30 +647,31 @@ export default function App() {
                   })}
                 </ul>
 
-                {totalPages > 1 && (
+                {overGroups.length > 1 && (
                   <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#161619] px-4 py-2.5">
                     <span className="font-mono-num text-[11px] text-[#71717A]">
-                      {startIdx + 1}–{endIdx} of {balls.length}
+                      {activeGroup.balls.length}{" "}
+                      {activeGroup.balls.length === 1 ? "ball" : "balls"} · {overGroups.length} overs saved
                     </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={!canPrev}
-                        onClick={() => setFeedPage((p) => Math.max(0, p - 1))}
-                        aria-label="Newer 6 deliveries"
+                        disabled={!canGoOlder}
+                        onClick={goOlder}
+                        aria-label="Older over"
                         className="inline-flex h-8 items-center gap-1 rounded-md border border-white/[0.08] bg-[#18181B] px-2.5 text-[11px] font-medium text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
                       >
                         <IconChevronLeft className="h-3.5 w-3.5" />
-                        Newer
+                        Prev
                       </button>
                       <button
                         type="button"
-                        disabled={!canNext}
-                        onClick={() => setFeedPage((p) => Math.min(totalPages - 1, p + 1))}
-                        aria-label="Older 6 deliveries"
+                        disabled={!canGoNewer}
+                        onClick={goNewer}
+                        aria-label="Newer over"
                         className="inline-flex h-8 items-center gap-1 rounded-md border border-white/[0.08] bg-[#18181B] px-2.5 text-[11px] font-medium text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
                       >
-                        Older
+                        Next
                         <IconChevronRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
