@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import load_settings
+from app.db import close_pool, init_pool
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+settings = load_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    logger.info("Starting Krikbuzz Live instance=%s", settings.instance_id)
+    await init_pool(settings)
+    yield
+    await close_pool()
+
+
+app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
+
+# Compress HTTP responses to stay comfortably inside Render's free bandwidth limit.
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
+
+@app.middleware("http")
+async def add_instance_header(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Instance-Id"] = settings.instance_id
+    return response
+
+
+@app.get("/api/health")
+async def health():
+    # Intentionally performs no DB call so health checks stay fast and isolated.
+    return {"status": "ok"}
+
+
+@app.websocket("/ws")
+async def websocket_echo(websocket: WebSocket):
+    """Phase 1 echo socket. Replaced by the match hub with replay in Phase 3."""
+    await websocket.accept()
+    try:
+        while True:
+            message = await websocket.receive_text()
+            await websocket.send_json(
+                {
+                    "type": "echo",
+                    "message": message,
+                    "instanceId": settings.instance_id,
+                }
+            )
+    except WebSocketDisconnect:
+        pass
+
+
+def _mount_frontend(application: FastAPI, static_dir: Path) -> None:
+    resolved_root = static_dir.resolve()
+    index_file = resolved_root / "index.html"
+    assets_dir = resolved_root / "assets"
+
+    if assets_dir.is_dir():
+        application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @application.get("/{full_path:path}")
+    async def spa_fallback(full_path: str):
+        if full_path.startswith("api/"):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+        if not index_file.is_file():
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Frontend build not found. Run npm run build in frontend/."},
+            )
+
+        if full_path:
+            candidate = (resolved_root / full_path).resolve()
+            if candidate.is_file() and candidate.is_relative_to(resolved_root):
+                return FileResponse(str(candidate))
+
+        return FileResponse(str(index_file))
+
+
+_mount_frontend(app, settings.static_dir)
