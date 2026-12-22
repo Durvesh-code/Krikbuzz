@@ -34,7 +34,7 @@ services:
       JWT_SECRET: local-dev-secret-change-in-production-32bytes
       ADMIN_EMAIL: admin@krikbuzz.local
       ADMIN_PASSWORD: admin-dev-password
-      BALL_INTERVAL: "2.5"
+      BALL_INTERVAL: "${BALL_INTERVAL:-2.9}"
       WEB_CONCURRENCY: "1"
       INSTANCE_ID: api1
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
@@ -57,7 +57,7 @@ services:
       JWT_SECRET: local-dev-secret-change-in-production-32bytes
       ADMIN_EMAIL: admin@krikbuzz.local
       ADMIN_PASSWORD: admin-dev-password
-      BALL_INTERVAL: "2.5"
+      BALL_INTERVAL: "${BALL_INTERVAL:-2.9}"
       WEB_CONCURRENCY: "1"
       INSTANCE_ID: api2
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
