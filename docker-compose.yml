@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: krikbuzz_dev_password
+      POSTGRES_DB: krikbuzz
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krikbuzz -d krikbuzz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api1:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://krikbuzz:krikbuzz_dev_password@postgres:5432/krikbuzz
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: local-dev-secret-change-in-production-32bytes
+      ADMIN_EMAIL: admin@krikbuzz.local
+      ADMIN_PASSWORD: admin-dev-password
+      BALL_INTERVAL: "2.5"
+      WEB_CONCURRENCY: "1"
+      INSTANCE_ID: api1
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api2:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://krikbuzz:krikbuzz_dev_password@postgres:5432/krikbuzz
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: local-dev-secret-change-in-production-32bytes
+      ADMIN_EMAIL: admin@krikbuzz.local
+      ADMIN_PASSWORD: admin-dev-password
+      BALL_INTERVAL: "2.5"
+      WEB_CONCURRENCY: "1"
+      INSTANCE_ID: api2
+    ports:
+      - "8002:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

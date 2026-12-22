@@ -58,6 +58,7 @@ export default function App() {
   const [balls, setBalls] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [boardLoading, setBoardLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -168,6 +169,8 @@ export default function App() {
           } else if (msg.type === "leaderboard" && Array.isArray(msg.leaderboard)) {
             setLeaderboard(msg.leaderboard);
             setBoardLoading(false);
+          } else if (msg.type === "summary" && Array.isArray(msg.highlights)) {
+            setSummary(msg);
           }
         } catch {
           // ignore malformed frames
@@ -381,6 +384,28 @@ export default function App() {
 
         {activeTab === "live" && (
           <section aria-label="Ball by ball feed" className="space-y-2.5">
+            {summary && (
+              <aside className="rounded-2xl border border-emerald-500/40 bg-emerald-950/25 p-3.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold tracking-wider text-emerald-300 uppercase">
+                    Innings {summary.innings} Highlights
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setSummary(null)}
+                    aria-label="Dismiss highlights"
+                    className="text-xs text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-100">
+                  {summary.highlights.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </aside>
+            )}
             {loading && balls.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-400">
                 Loading live deliveries…

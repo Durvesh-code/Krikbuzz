@@ -10,9 +10,11 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ask import ask_limiter
 from app.ask import router as ask_router
 from app.auth import router as auth_router
 from app.auth import seed_admin
+from app.chat import chat_limiter
 from app.chat import router as chat_router
 from app.config import load_settings
 from app.db import close_pool, init_pool
@@ -21,7 +23,7 @@ from app.llm import seed_commentary_background
 from app.matches import router as matches_router
 from app.predictions import router as predictions_router
 from app.script import DEMO_MATCH_ID, DEMO_TITLE, TEAM_A, TEAM_B
-from app.simulator import run_simulator_loop
+from app.simulator import LeaderLock, run_simulator_loop
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,8 +40,30 @@ async def lifespan(application: FastAPI):
     logger.info("Starting Krikbuzz Live instance=%s", settings.instance_id)
     pool = await init_pool(settings)
     application.state.hub = hub
+    application.state.redis = None
     application.state.simulator_task = None
     application.state.commentary_task = None
+
+    leader_lock: LeaderLock | None = None
+    if settings.redis_url:
+        try:
+            import redis.asyncio as aioredis
+
+            redis_client = aioredis.from_url(settings.redis_url, decode_responses=True)
+            await redis_client.ping()
+            application.state.redis = redis_client
+            await hub.attach_redis(redis_client)
+            chat_limiter.attach_redis(redis_client)
+            ask_limiter.attach_redis(redis_client)
+            leader_lock = LeaderLock(
+                redis_client,
+                key=f"krikbuzz:leader:{DEMO_MATCH_ID}",
+                owner=settings.instance_id,
+                ttl_seconds=10,
+            )
+            logger.info("Connected to Redis for pub/sub, rate limiting, and leader lock.")
+        except Exception:
+            logger.exception("Redis connection failed; running in single-instance local mode.")
 
     if pool is not None:
         try:
@@ -57,11 +81,24 @@ async def lifespan(application: FastAPI):
                 )
             await seed_admin(pool, settings)
             application.state.simulator_task = asyncio.create_task(
-                run_simulator_loop(pool, hub, settings)
+                run_simulator_loop(pool, hub, settings, leader_lock=leader_lock)
             )
-            application.state.commentary_task = asyncio.create_task(
-                seed_commentary_background(pool, settings)
-            )
+            should_seed_commentary = True
+            if application.state.redis is not None:
+                try:
+                    acquired = await application.state.redis.set(
+                        "krikbuzz:seed_commentary",
+                        settings.instance_id,
+                        nx=True,
+                        ex=300,
+                    )
+                    should_seed_commentary = bool(acquired)
+                except Exception:
+                    should_seed_commentary = False
+            if should_seed_commentary:
+                application.state.commentary_task = asyncio.create_task(
+                    seed_commentary_background(pool, settings)
+                )
         except Exception:
             logger.exception("Startup DB seed skipped (run schema.sql if tables are missing).")
 
@@ -76,6 +113,11 @@ async def lifespan(application: FastAPI):
             except asyncio.CancelledError:
                 pass
     await hub.close()
+    if application.state.redis is not None:
+        try:
+            await application.state.redis.aclose()
+        except Exception:
+            pass
     await close_pool()
 
 
