@@ -13,6 +13,8 @@ import ChatTab from "./components/ChatTab.jsx";
 import {
   IconAsk,
   IconChat,
+  IconChevronLeft,
+  IconChevronRight,
   IconLive,
   IconPredict,
   IconScorecard,
@@ -24,6 +26,7 @@ import TableTab from "./components/TableTab.jsx";
 
 const MATCH_ID = "demo";
 const MAX_FEED_ITEMS = 100;
+const BALLS_PER_PAGE = 6;
 const MAX_CHAT_ITEMS = 100;
 
 const MOBILE_TABS = [
@@ -142,6 +145,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("live");
   const [desktopLeftTab, setDesktopLeftTab] = useState("live");
   const [desktopRightTab, setDesktopRightTab] = useState("predict");
+  const [feedPage, setFeedPage] = useState(0);
 
   const [auth, setAuth] = useState(() => loadAuth());
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -491,65 +495,145 @@ export default function App() {
         </aside>
       )}
 
-      {/* Single-surface hairline ball-by-ball feed */}
-      <section
-        aria-label="Ball by ball feed"
-        className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111113]"
-      >
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2.5">
-          <h2 className="text-xs font-medium text-zinc-400">Ball-by-ball commentary</h2>
-          <span className="font-mono-num text-[11px] text-zinc-400">
-            {balls.length} deliveries
-          </span>
-        </div>
+      {/* Single-surface hairline ball-by-ball feed (6 per page) */}
+      {(() => {
+        const totalPages = Math.max(1, Math.ceil(balls.length / BALLS_PER_PAGE));
+        const safePage = Math.min(feedPage, totalPages - 1);
+        const startIdx = safePage * BALLS_PER_PAGE;
+        const pageBalls = balls.slice(startIdx, startIdx + BALLS_PER_PAGE);
+        const endIdx = startIdx + pageBalls.length;
+        const canPrev = safePage > 0;
+        const canNext = safePage < totalPages - 1;
 
-        {loading && balls.length === 0 ? (
-          <p className="px-4 py-12 text-center text-sm text-zinc-400">
-            Loading live deliveries…
-          </p>
-        ) : balls.length === 0 ? (
-          <p className="px-4 py-12 text-center text-sm text-zinc-400">
-            Waiting for the next delivery…
-          </p>
-        ) : (
-          <ul className="divide-y divide-white/[0.08]">
-            {balls.map((ball) => {
-              const v = ballVisual(ball);
-              return (
-                <li
-                  key={ball.seq}
-                  className={`flex items-start gap-3 border-l-2 px-4 py-3 ${v.rowAccent}`}
-                >
-                  <div className="flex w-10 shrink-0 flex-col items-center pt-0.5">
-                    <span className="font-mono-num text-[11px] font-medium text-zinc-400">
-                      {ball.over - 1}.{ball.ball}
+        return (
+          <section
+            aria-label="Ball by ball feed"
+            className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111113]"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#161619] px-4 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <h2 className="truncate text-xs font-medium text-zinc-300">
+                  Ball-by-ball commentary
+                </h2>
+                {safePage > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFeedPage(0)}
+                    className="shrink-0 rounded border border-white/[0.12] bg-[#18181B] px-1.5 py-0.5 text-[10px] font-medium text-white transition hover:bg-white hover:text-[#09090B] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                  >
+                    Latest
+                  </button>
+                )}
+              </div>
+
+              {balls.length > 0 && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="font-mono-num mr-1 text-[11px] text-[#A1A1AA]">
+                    {safePage + 1}/{totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!canPrev}
+                    onClick={() => setFeedPage((p) => Math.max(0, p - 1))}
+                    aria-label="Show newer deliveries"
+                    className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] bg-[#18181B] text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    <IconChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canNext}
+                    onClick={() => setFeedPage((p) => Math.min(totalPages - 1, p + 1))}
+                    aria-label="Show older deliveries"
+                    className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] bg-[#18181B] text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    <IconChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {loading && balls.length === 0 ? (
+              <p className="px-4 py-12 text-center text-sm text-zinc-400">
+                Loading live deliveries…
+              </p>
+            ) : balls.length === 0 ? (
+              <p className="px-4 py-12 text-center text-sm text-zinc-400">
+                Waiting for the next delivery…
+              </p>
+            ) : (
+              <>
+                <ul className="divide-y divide-white/[0.06]">
+                  {pageBalls.map((ball) => {
+                    const v = ballVisual(ball);
+                    return (
+                      <li
+                        key={ball.seq}
+                        className={`flex items-start gap-3 border-l-2 px-4 py-3 ${v.rowAccent}`}
+                      >
+                        <div className="flex w-10 shrink-0 flex-col items-center pt-0.5">
+                          <span className="font-mono-num text-[11px] font-medium text-zinc-400">
+                            {ball.over - 1}.{ball.ball}
+                          </span>
+                          <span
+                            className={`font-mono-num mt-1 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11px] font-bold ${v.chip}`}
+                          >
+                            {v.text}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="truncate text-xs font-medium text-zinc-400">
+                              {ball.bowler} to{" "}
+                              <span className="text-zinc-200">{ball.batter}</span>
+                            </span>
+                            <span className="font-mono-num shrink-0 text-[11px] text-zinc-400">
+                              {ball.score.runs}/{ball.score.wickets}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[13.5px] leading-relaxed text-zinc-100">
+                            {ball.commentary}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#161619] px-4 py-2.5">
+                    <span className="font-mono-num text-[11px] text-[#71717A]">
+                      {startIdx + 1}–{endIdx} of {balls.length}
                     </span>
-                    <span
-                      className={`font-mono-num mt-1 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11px] font-bold ${v.chip}`}
-                    >
-                      {v.text}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-xs font-medium text-zinc-400">
-                        {ball.bowler} to{" "}
-                        <span className="text-zinc-200">{ball.batter}</span>
-                      </span>
-                      <span className="font-mono-num shrink-0 text-[11px] text-zinc-400">
-                        {ball.score.runs}/{ball.score.wickets}
-                      </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!canPrev}
+                        onClick={() => setFeedPage((p) => Math.max(0, p - 1))}
+                        aria-label="Newer 6 deliveries"
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-white/[0.08] bg-[#18181B] px-2.5 text-[11px] font-medium text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <IconChevronLeft className="h-3.5 w-3.5" />
+                        Newer
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canNext}
+                        onClick={() => setFeedPage((p) => Math.min(totalPages - 1, p + 1))}
+                        aria-label="Older 6 deliveries"
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-white/[0.08] bg-[#18181B] px-2.5 text-[11px] font-medium text-zinc-200 transition hover:border-white/25 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        Older
+                        <IconChevronRight className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <p className="mt-1 text-[13.5px] leading-relaxed text-zinc-100">
-                      {ball.commentary}
-                    </p>
                   </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                )}
+              </>
+            )}
+          </section>
+        );
+      })()}
     </div>
   );
 
