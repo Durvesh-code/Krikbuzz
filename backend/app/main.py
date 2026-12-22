@@ -22,6 +22,7 @@ from app.hub import RealtimeHub
 from app.llm import seed_commentary_background
 from app.matches import router as matches_router
 from app.predictions import router as predictions_router
+from app.scorecard import router as scorecard_router
 from app.script import DEMO_MATCH_ID, DEMO_TITLE, TEAM_A, TEAM_B
 from app.simulator import LeaderLock, run_simulator_loop
 
@@ -126,6 +127,7 @@ app.state.settings = settings
 app.state.hub = hub
 app.include_router(auth_router)
 app.include_router(matches_router)
+app.include_router(scorecard_router)
 app.include_router(predictions_router)
 app.include_router(chat_router)
 app.include_router(ask_router)

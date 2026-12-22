@@ -11,6 +11,7 @@ import AskTab from "./components/AskTab.jsx";
 import AuthModal from "./components/AuthModal.jsx";
 import ChatTab from "./components/ChatTab.jsx";
 import PredictTab from "./components/PredictTab.jsx";
+import ScorecardTab from "./components/ScorecardTab.jsx";
 import TableTab from "./components/TableTab.jsx";
 
 const MATCH_ID = "demo";
@@ -18,6 +19,7 @@ const MAX_FEED_ITEMS = 100;
 const MAX_CHAT_ITEMS = 100;
 const TABS = [
   { id: "live", label: "Live" },
+  { id: "scorecard", label: "Scorecard" },
   { id: "predict", label: "Predict" },
   { id: "table", label: "Table" },
   { id: "chat", label: "Chat" },
@@ -340,7 +342,7 @@ export default function App() {
           </div>
         </div>
 
-        <nav role="tablist" aria-label="Match sections" className="mt-2.5 grid grid-cols-5 gap-1">
+        <nav role="tablist" aria-label="Match sections" className="mt-2.5 flex gap-1 overflow-x-auto pb-0.5">
           {TABS.map((tab) => {
             const selected = activeTab === tab.id;
             return (
@@ -350,7 +352,7 @@ export default function App() {
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-lg py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                className={`flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[11px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
                   selected
                     ? "bg-emerald-500 text-slate-950"
                     : "bg-slate-900 text-slate-300 hover:bg-slate-800"
@@ -453,6 +455,10 @@ export default function App() {
               })
             )}
           </section>
+        )}
+
+        {activeTab === "scorecard" && (
+          <ScorecardTab matchId={MATCH_ID} lastSeq={match?.lastSeq || 0} />
         )}
 
         {activeTab === "predict" && (
