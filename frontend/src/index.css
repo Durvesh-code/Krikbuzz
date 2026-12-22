@@ -1,1 +1,57 @@
 @import "tailwindcss";
+
+@theme {
+  --color-canvas: #09090b;
+  --color-surface: #111113;
+  --color-elevated: #18181b;
+  --color-hairline: rgba(255, 255, 255, 0.08);
+  --color-live: #ef4444;
+  --color-four: #22c55e;
+  --color-six: #f59e0b;
+  --color-wicket: #e11d48;
+
+  --font-display: "Barlow Condensed", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #09090b;
+    color: #fafafa;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-radial {
+  background-image: radial-gradient(
+    70% 90% at 50% 0%,
+    rgba(255, 255, 255, 0.06),
+    rgba(255, 255, 255, 0) 72%
+  );
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
+  }
+}

@@ -1,41 +1,52 @@
 export default function TableTab({ leaderboard, loading, currentUserId }) {
   return (
-    <section aria-label="Leaderboard" className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold tracking-wider text-emerald-400 uppercase">
-          Live Leaderboard
+    <section
+      aria-label="Leaderboard"
+      className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111113] lg:rounded-none lg:border-0 lg:bg-transparent"
+    >
+      <div className="flex items-baseline justify-between border-b border-white/[0.08] px-4 py-3">
+        <h2 className="font-display text-lg font-bold tracking-wide text-white uppercase">
+          Standings
         </h2>
-        <span className="text-[11px] text-slate-400">Updates after each over</span>
+        <span className="text-xs text-zinc-400">Scored each over</span>
       </div>
 
       {loading ? (
-        <p className="py-8 text-center text-sm text-slate-400">Loading standings…</p>
+        <p className="px-4 py-10 text-center text-sm text-zinc-400">Loading standings…</p>
       ) : leaderboard.length === 0 ? (
-        <p className="py-8 text-center text-sm text-slate-400">
-          No scored predictions yet. Predict the next over to appear here!
+        <p className="px-4 py-10 text-center text-sm text-zinc-400">
+          No scored predictions yet. Pick the next over to enter the table.
         </p>
       ) : (
-        <ol className="mt-3 divide-y divide-slate-800">
+        <ol className="divide-y divide-white/[0.08]">
           {leaderboard.map((row, idx) => {
             const isMe = currentUserId && row.userId === currentUserId;
             return (
               <li
                 key={row.userId}
-                className={`flex items-center justify-between py-2.5 text-sm ${
-                  isMe ? "rounded-lg bg-emerald-500/10 px-2" : ""
+                className={`flex items-center justify-between px-4 py-3 text-sm ${
+                  isMe ? "border-l-2 border-l-white bg-[#18181B]" : "border-l-2 border-l-transparent"
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-6 font-mono text-xs font-bold text-slate-400">
-                    #{idx + 1}
+                  <span
+                    className={`font-mono-num w-6 text-xs font-bold ${
+                      idx === 0 ? "text-[#F59E0B]" : "text-zinc-400"
+                    }`}
+                  >
+                    {idx + 1}
                   </span>
-                  <span className="truncate font-medium text-slate-100">
+                  <span className="truncate font-medium text-zinc-100">
                     {row.name}
-                    {isMe ? " (you)" : ""}
+                    {isMe ? <span className="ml-1.5 text-xs text-zinc-400">you</span> : null}
                   </span>
                 </div>
-                <span className="font-mono text-sm font-bold tabular-nums text-emerald-300">
-                  {row.points} pts
+                <span
+                  className={`font-mono-num text-sm font-bold ${
+                    idx === 0 ? "text-[#F59E0B]" : "text-white"
+                  }`}
+                >
+                  {row.points}
                 </span>
               </li>
             );
