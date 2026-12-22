@@ -7,6 +7,7 @@ import {
   saveAuth,
   saveCachedScore,
 } from "./api.js";
+import AskTab from "./components/AskTab.jsx";
 import AuthModal from "./components/AuthModal.jsx";
 import ChatTab from "./components/ChatTab.jsx";
 import PredictTab from "./components/PredictTab.jsx";
@@ -61,6 +62,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [connState, setConnState] = useState("connecting");
+  const [offline, setOffline] = useState(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false
+  );
   const [announcement, setAnnouncement] = useState("");
 
   const lastSeqRef = useRef(0);
@@ -229,9 +233,16 @@ export default function App() {
         if (active) setBoardLoading(false);
       });
 
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
     return () => {
       active = false;
       unmountedRef.current = true;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (wsRef.current) wsRef.current.close();
     };
@@ -350,6 +361,15 @@ export default function App() {
       </header>
 
       <main className="flex-1 px-4 py-4">
+        {offline && (
+          <div
+            role="status"
+            className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          >
+            You are offline — showing the last saved scorecard.
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -438,9 +458,11 @@ export default function App() {
         )}
 
         {activeTab === "ask" && (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center text-sm text-slate-400">
-            Ask the match arrives in Phase 5.
-          </section>
+          <AskTab
+            matchId={MATCH_ID}
+            auth={auth}
+            onRequireAuth={() => setShowAuthModal(true)}
+          />
         )}
       </main>
 

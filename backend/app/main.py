@@ -10,12 +10,14 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ask import router as ask_router
 from app.auth import router as auth_router
 from app.auth import seed_admin
 from app.chat import router as chat_router
 from app.config import load_settings
 from app.db import close_pool, init_pool
 from app.hub import RealtimeHub
+from app.llm import seed_commentary_background
 from app.matches import router as matches_router
 from app.predictions import router as predictions_router
 from app.script import DEMO_MATCH_ID, DEMO_TITLE, TEAM_A, TEAM_B
@@ -37,6 +39,7 @@ async def lifespan(application: FastAPI):
     pool = await init_pool(settings)
     application.state.hub = hub
     application.state.simulator_task = None
+    application.state.commentary_task = None
 
     if pool is not None:
         try:
@@ -56,18 +59,22 @@ async def lifespan(application: FastAPI):
             application.state.simulator_task = asyncio.create_task(
                 run_simulator_loop(pool, hub, settings)
             )
+            application.state.commentary_task = asyncio.create_task(
+                seed_commentary_background(pool, settings)
+            )
         except Exception:
             logger.exception("Startup DB seed skipped (run schema.sql if tables are missing).")
 
     yield
 
-    sim_task = application.state.simulator_task
-    if sim_task is not None:
-        sim_task.cancel()
-        try:
-            await sim_task
-        except asyncio.CancelledError:
-            pass
+    for task_attr in ("simulator_task", "commentary_task"):
+        task = getattr(application.state, task_attr, None)
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
     await hub.close()
     await close_pool()
 
@@ -79,6 +86,7 @@ app.include_router(auth_router)
 app.include_router(matches_router)
 app.include_router(predictions_router)
 app.include_router(chat_router)
+app.include_router(ask_router)
 
 # Compress HTTP responses to stay comfortably inside Render's free bandwidth limit.
 app.add_middleware(GZipMiddleware, minimum_size=500)
