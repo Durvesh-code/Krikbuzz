@@ -143,7 +143,7 @@ async def add_instance_header(request: Request, call_next):
     return response
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health():
     # Intentionally performs no DB call so health checks stay fast and isolated.
     return {"status": "ok"}
@@ -157,7 +157,7 @@ def _mount_frontend(application: FastAPI, static_dir: Path) -> None:
     if assets_dir.is_dir():
         application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
-    @application.get("/{full_path:path}")
+    @application.api_route("/{full_path:path}", methods=["GET", "HEAD"])
     async def spa_fallback(full_path: str):
         if full_path.startswith("api/"):
             return JSONResponse(status_code=404, content={"detail": "Not found"})
