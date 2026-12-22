@@ -61,6 +61,7 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [simBusy, setSimBusy] = useState(false);
   const [boardLoading, setBoardLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -81,6 +82,28 @@ export default function App() {
     setAuth(nextAuth);
     saveAuth(nextAuth);
   }, []);
+
+  const handleUnauthorized = useCallback(() => {
+    setAuth(null);
+    saveAuth(null);
+    setShowAuthModal(true);
+  }, []);
+
+  const handleAdminSimulate = useCallback(async () => {
+    if (!auth?.token || auth.user?.role !== "admin" || simBusy) return;
+    setSimBusy(true);
+    try {
+      await apiRequest(`/api/matches/${MATCH_ID}/simulate`, {
+        method: "POST",
+        token: auth.token,
+      });
+    } catch (err) {
+      if (err.status === 401) handleUnauthorized();
+      else setError(err.message || "Could not simulate delivery.");
+    } finally {
+      setSimBusy(false);
+    }
+  }, [auth, simBusy, handleUnauthorized]);
 
   const addChatMessage = useCallback((msg) => {
     setChatMessages((prev) => {
@@ -107,6 +130,7 @@ export default function App() {
     });
 
     setMatch((prev) => {
+      const transitionedToInn2 = prev && prev.innings === 1 && ball.innings === 2;
       const updated = {
         id: ball.matchId,
         title: prev?.title || "Mumbai Mavericks vs Bengaluru Blazers",
@@ -118,7 +142,12 @@ export default function App() {
         wickets: ball.score.wickets,
         overs: ball.score.overs,
         runRate: ball.score.runRate,
-        target: ball.innings === 1 ? null : prev?.target ?? null,
+        target:
+          ball.innings === 1
+            ? null
+            : transitionedToInn2
+            ? prev.runs + 1
+            : prev?.target ?? null,
         lastSeq: ball.seq,
         nextOver: nextOverFromBall(ball),
       };
@@ -253,7 +282,54 @@ export default function App() {
     };
   }, [connectWs]);
 
+  // Keep chase target synced cleanly if a client joins mid-transition to innings 2.
+  useEffect(() => {
+    if (match?.innings !== 2 || match?.target != null) return;
+    let active = true;
+    apiRequest("/api/matches")
+      .then((data) => {
+        const found = data.matches?.find((m) => m.id === MATCH_ID);
+        if (active && found?.target != null) {
+          setMatch((curr) => (curr && curr.innings === 2 ? { ...curr, target: found.target } : curr));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [match?.innings, match?.target]);
+
   const battingTeam = match ? (match.innings === 1 ? match.teamA : match.teamB) : "";
+  const latestBall = balls[0] || null;
+  const currentOverBalls = latestBall
+    ? balls
+        .filter(
+          (b) =>
+            b.cycle === latestBall.cycle &&
+            b.innings === latestBall.innings &&
+            b.over === latestBall.over
+        )
+        .sort((a, b) => a.seq - b.seq)
+    : [];
+  const currentOverRuns = currentOverBalls.reduce(
+    (sum, b) => sum + b.runs + b.extraRuns,
+    0
+  );
+
+  let chaseLine = "";
+  if (match && match.innings === 2 && match.target != null) {
+    const [ov, bl] = (match.overs || "0.0").split(".").map(Number);
+    const ballsLeft = Math.max(0, 120 - (ov * 6 + bl));
+    const runsNeeded = Math.max(0, match.target - match.runs);
+    if (runsNeeded === 0) {
+      chaseLine = `Won by ${Math.max(1, 10 - match.wickets)} wicket(s)`;
+    } else if (ballsLeft === 0 || match.wickets >= 10) {
+      chaseLine = `Target ${match.target} · Match complete`;
+    } else {
+      const rrr = ((runsNeeded * 6) / ballsLeft).toFixed(2);
+      chaseLine = `Target ${match.target} · Need ${runsNeeded} off ${ballsLeft} · RRR ${rrr}`;
+    }
+  }
 
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col bg-slate-950 text-slate-100">
@@ -321,25 +397,53 @@ export default function App() {
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-end justify-between rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5">
-          <div>
-            <p className="text-[11px] font-medium tracking-wide text-slate-400 uppercase">
-              {battingTeam || "Innings"} · Inn {match?.innings ?? 1}
-              {match?.cycle ? ` · Match #${match.cycle}` : ""}
-            </p>
-            <p className="mt-0.5 text-3xl font-extrabold tabular-nums tracking-tight text-white">
-              {match ? `${match.runs}/${match.wickets}` : "—"}
-              <span className="ml-2 text-base font-semibold text-slate-400">
-                ({match?.overs ?? "0.0"})
-              </span>
-            </p>
+        <div className="mt-2.5 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5">
+          <div className="flex items-end justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-medium tracking-wide text-slate-400 uppercase">
+                {battingTeam || "Innings"} · Inn {match?.innings ?? 1}
+                {match?.cycle ? ` · Match #${match.cycle}` : ""}
+              </p>
+              <p className="mt-0.5 text-3xl font-extrabold tabular-nums tracking-tight text-white">
+                {match ? `${match.runs}/${match.wickets}` : "—"}
+                <span className="ml-2 text-base font-semibold text-slate-400">
+                  ({match?.overs ?? "0.0"})
+                </span>
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-400 uppercase">CRR</p>
+              <p className="font-mono text-lg font-bold tabular-nums text-emerald-300">
+                {match ? Number(match.runRate).toFixed(2) : "0.00"}
+              </p>
+            </div>
           </div>
-          <div className="text-right">
-            <p className="text-[11px] text-slate-400 uppercase">CRR</p>
-            <p className="font-mono text-lg font-bold tabular-nums text-emerald-300">
-              {match ? Number(match.runRate).toFixed(2) : "0.00"}
-            </p>
-          </div>
+
+          {(chaseLine || latestBall || auth?.user?.role === "admin") && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2 text-[11px]">
+              <div className="min-w-0 truncate text-slate-300">
+                {chaseLine ? (
+                  <span className="font-medium text-emerald-300">{chaseLine}</span>
+                ) : latestBall ? (
+                  <span>
+                    <strong className="text-white">{latestBall.batter}</strong>{" "}
+                    <span className="text-slate-500">vs</span>{" "}
+                    <span>{latestBall.bowler}</span>
+                  </span>
+                ) : null}
+              </div>
+              {auth?.user?.role === "admin" && (
+                <button
+                  type="button"
+                  disabled={simBusy}
+                  onClick={handleAdminSimulate}
+                  className="shrink-0 rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25 focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:opacity-50"
+                >
+                  {simBusy ? "Bowling…" : "Admin: Bowl +1"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <nav role="tablist" aria-label="Match sections" className="mt-2.5 flex gap-1 overflow-x-auto pb-0.5">
@@ -386,6 +490,32 @@ export default function App() {
 
         {activeTab === "live" && (
           <section aria-label="Ball by ball feed" className="space-y-2.5">
+            {currentOverBalls.length > 0 && (
+              <div
+                aria-label="Current over deliveries"
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2"
+              >
+                <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
+                  <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Over {latestBall.over}
+                  </span>
+                  {currentOverBalls.map((b) => {
+                    const info = badgeInfo(b);
+                    return (
+                      <span
+                        key={b.seq}
+                        className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold ${info.cls}`}
+                      >
+                        {info.text}
+                      </span>
+                    );
+                  })}
+                </div>
+                <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-slate-300">
+                  {currentOverRuns} runs
+                </span>
+              </div>
+            )}
             {summary && (
               <aside className="rounded-2xl border border-emerald-500/40 bg-emerald-950/25 p-3.5">
                 <div className="flex items-center justify-between">
@@ -467,6 +597,7 @@ export default function App() {
             nextOver={match?.nextOver}
             auth={auth}
             onRequireAuth={() => setShowAuthModal(true)}
+            onUnauthorized={handleUnauthorized}
           />
         )}
 
@@ -484,6 +615,7 @@ export default function App() {
             messages={chatMessages}
             auth={auth}
             onRequireAuth={() => setShowAuthModal(true)}
+            onUnauthorized={handleUnauthorized}
             onSent={addChatMessage}
           />
         )}
@@ -493,6 +625,7 @@ export default function App() {
             matchId={MATCH_ID}
             auth={auth}
             onRequireAuth={() => setShowAuthModal(true)}
+            onUnauthorized={handleUnauthorized}
           />
         )}
       </main>

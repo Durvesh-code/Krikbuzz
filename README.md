@@ -8,7 +8,8 @@ A mobile-first, real-time cricket match centre with AI commentary, grounded matc
 ## Features
 
 - **Auth & Roles (M1):** Email/password signup and login with `bcrypt` (cost 10 in worker thread) and HS256 JWTs. Client-supplied `role` on signup is ignored; admin routes enforce role server-side (`401` anonymous, `403` fan).
-- **Live Feed & Scoring Engine (M2):** Pure T20 rules engine (`backend/app/cricket.py`) handling wides, no-balls, byes, leg byes, strike swaps, over-end swaps, wicket bans on wides/no-balls, `overs` (legal balls only), and `runRate`.
+- **Live Feed & Scoring Engine (M2):** Pure T20 rules engine (`backend/app/cricket.py`) handling wides, no-balls, byes, leg byes, strike swaps, over-end swaps, wicket bans on wides/no-balls, `overs` (legal balls only), and `runRate`, plus a live **This Over** pill strip and Innings 2 chase equation (`Target · Need X off Y · RRR`).
+- **Full Scorecard:** Monochrome white-and-black **Scorecard** tab (`GET /api/matches/:id/scorecard`) showing batters (`R`, `B`, `4s`, `6s`, `SR`, dismissal/`not out *`), `Did not bat`, `Extras`, `TOTAL`, `Fall of Wickets`, and bowlers (`O`, `M`, `R`, `W`, `Econ`) with live team switching.
 - **Realtime Hub & Replay (M3):** Native WebSocket at `/ws?matchId=<id>&since=<seq>` with gapless, duplicate-free catch-up replay and jittered exponential backoff reconnect.
 - **Predictions & Leaderboard (M4):** Predict the next over's runs bucket (`0-5`, `6-10`, `11+`). Locked atomically on the first delivery (including wides), one pick per user per over, scored after the over (`10` exact, `3` adjacent, `0` otherwise), live leaderboard broadcast over WebSocket.
 - **Fan Chat & Moderation (M5):** Real-time per-match chat, sliding-window rate limit (`5` messages / `10s`), local English/Hindi/Marathi Latin-script blocklist, and AI moderation (`422`).
@@ -71,6 +72,7 @@ Both share the same Postgres and Redis instances; only the leader runs the ball 
 | `POST /api/auth/signup` | Public | `{email,password,name}` → `{token,user}` (`409` dup, ignores `role`) |
 | `POST /api/auth/login` | Public | `{email,password}` → `{token,user}` (`401` wrong creds) |
 | `GET /api/matches` | Public | Current match summaries including `lastSeq` and `nextOver` |
+| `GET /api/matches/:id/scorecard` | Public | Full batting, bowling, extras, FOW, and did-not-bat scorecard |
 | `GET /api/matches/:id/balls?since=<seq>` | Public | Up to `5000` balls with `seq > since`, ascending |
 | `WS /ws?matchId=<id>&since=<seq>` | Public | Replays missed balls (capped at latest `5000`), then live frames |
 | `POST /api/matches/:id/predictions` | Bearer | `{innings,over,bucket}` (`409` locked/dup, `422` bad bucket) |

@@ -10,7 +10,7 @@ const SUGGESTIONS = [
   "What is the run rate?",
 ];
 
-export default function AskTab({ matchId, auth, onRequireAuth }) {
+export default function AskTab({ matchId, auth, onRequireAuth, onUnauthorized }) {
   const [question, setQuestion] = useState("");
   const [history, setHistory] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -53,6 +53,10 @@ export default function AskTab({ matchId, auth, onRequireAuth }) {
         }
       }
     } catch (err) {
+      if (err.status === 401 && onUnauthorized) {
+        onUnauthorized();
+        return;
+      }
       setError(err.message || "Could not answer that question.");
     } finally {
       setBusy(false);

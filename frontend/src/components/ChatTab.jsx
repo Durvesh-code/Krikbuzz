@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiRequest } from "../api.js";
 
-export default function ChatTab({ matchId, messages, auth, onRequireAuth, onSent }) {
+export default function ChatTab({ matchId, messages, auth, onRequireAuth, onUnauthorized, onSent }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,6 +25,10 @@ export default function ChatTab({ matchId, messages, auth, onRequireAuth, onSent
       onSent(msg);
       setText("");
     } catch (err) {
+      if (err.status === 401 && onUnauthorized) {
+        onUnauthorized();
+        return;
+      }
       setError(err.message || "Could not send message.");
     } finally {
       setBusy(false);

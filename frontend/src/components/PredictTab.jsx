@@ -7,7 +7,7 @@ const BUCKETS = [
   { id: "11+", label: "11+ runs", hint: "Big over" },
 ];
 
-export default function PredictTab({ matchId, nextOver, auth, onRequireAuth }) {
+export default function PredictTab({ matchId, nextOver, auth, onRequireAuth, onUnauthorized }) {
   const [mine, setMine] = useState([]);
   const [busyBucket, setBusyBucket] = useState("");
   const [feedback, setFeedback] = useState(null);
@@ -50,6 +50,10 @@ export default function PredictTab({ matchId, nextOver, auth, onRequireAuth }) {
         text: `Locked in ${bucket} for Inn ${nextOver.innings}, Over ${nextOver.over}.`,
       });
     } catch (err) {
+      if (err.status === 401 && onUnauthorized) {
+        onUnauthorized();
+        return;
+      }
       setFeedback({ type: "err", text: err.message || "Prediction rejected." });
     } finally {
       setBusyBucket("");

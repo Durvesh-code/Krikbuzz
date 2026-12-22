@@ -161,6 +161,7 @@ export default function ScorecardTab({ matchId, lastSeq }) {
                         <div className="min-w-0">
                           <p className="truncate text-[13px] font-semibold text-neutral-950">
                             {b.name}
+                            {!b.isOut ? "*" : ""}
                           </p>
                           <p className="truncate text-[11px] text-neutral-500">
                             {b.status}
