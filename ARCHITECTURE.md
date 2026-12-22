@@ -42,6 +42,17 @@ flowchart LR
 - `backend/app/ask.py` — Intent-only LLM classifier + keyword fallback + deterministic Python stat computation.
 - `backend/app/summary.py` — End-of-innings stats + grounded 3-highlight generator cached at `script_idx = -1 / -2`.
 
+## Data Model (`schema.sql`)
+
+| Table | Primary Key & Indexes | Purpose |
+| --- | --- | --- |
+| `users` | `id BIGSERIAL PK`, `email UNIQUE` (lowercase) | Fan & admin accounts (`bcrypt` hash, `CHECK role IN ('fan','admin')`) |
+| `matches` | `id TEXT PK` | Match metadata (`demo` row locked via `SELECT ... FOR UPDATE` per ball) |
+| `balls` | `PK (match_id, seq)`, `INDEX (match_id, cycle, innings, over_no)` | Append-only deliveries with running score totals; fixed-width columns ordered before `TEXT` to cut padding |
+| `commentary` | `PK (match_id, script_idx)` | One cached line per `script_idx` (and `-1` / `-2` for innings summaries), joined on read |
+| `predictions` | `id BIGSERIAL PK`, `UNIQUE (match_id, cycle, innings, over_no, user_id)` | Over run-bucket picks (`points` stays `NULL` until scored) |
+| `chat_messages` | `id BIGSERIAL PK`, `INDEX (match_id, id DESC)` | Persisted moderated fan chat messages |
+
 ## Life of One Ball
 
 1. Every `BALL_INTERVAL` seconds (default `2.5s`), the simulator loop checks its optional Redis `LeaderLock` (`SET NX EX 10`, refreshed atomically via Lua compare-and-expire).

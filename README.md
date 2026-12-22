@@ -105,6 +105,34 @@ ADMIN_EMAIL=... ADMIN_PASSWORD=... python scripts/contract_test.py https://your-
 - `balls` are never deleted and `seq` never resets; each replay loop increments `cycle`. Compact `SMALLINT` column ordering and a separate `commentary` table keep ~40 days of continuous play inside Supabase Free's 500 MB limit.
 - WebSocket replay caps at the latest `5000` balls if a client requests a very old `since` (such as `since=0` after weeks of uptime) to protect Render's 5 GB/month free outbound bandwidth.
 
+## Test Logins
+
+- **Fan account:** Sign up directly on the live UI (`POST /api/auth/signup`) with any email and password (client-sent `role` is ignored; every signup is created as `fan`).
+- **Admin account:** Seeded automatically at startup from `ADMIN_EMAIL` / `ADMIN_PASSWORD` environment variables (never committed to Git). Local Docker Compose uses `admin@krikbuzz.local` / `admin-dev-password` (`docker-compose.yml`).
+
+## Feature Status
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| M1 Auth & roles | Done | HS256 JWT + `bcrypt` cost 10 in worker thread; server-side `fan`/`admin` checks |
+| M2 Live feed & scorecard | Done | Pure T20 scoring rules + full Carbon Broadcast Dark Scorecard + over-by-over `< >` |
+| M3 Realtime & replay | Done | 50 WS clients verified live on Render (`0.031s` spread) + gapless/dup-free replay |
+| M4 Predictions & leaderboard | Done | Atomic `WHERE NOT EXISTS` lock, `UNIQUE` duplicate guard, live WS leaderboard |
+| M5 Fan chat & moderation | Done | Realtime chat, `5/10s` sliding-window limit (`429`), blocklist + AI moderation (`422`) |
+| M6a AI ball commentary | Done | Pre-generated in batches of 20 (~13 requests once ever), number-grounded + fallback |
+| M6b Ask the match | Done | Intent-only LLM + deterministic Python computation + keyword fallback + refusal |
+| M7 Product quality | Done | Carbon Broadcast Dark responsive UI (`390×844` / `1440×900`), a11y basics, states |
+| G1 Redis pub/sub scaling | Done | Verified in Docker Compose (`api1` + `api2`, `0.000s` diff); toggle via `REDIS_URL` |
+| G2 AI innings summary | Done | 3 grounded highlights cached at `script_idx = -1 / -2`, template fallback |
+| Bonus: PWA offline scorecard | Done | `manifest.webmanifest`, `sw.js`, `localStorage` last score, offline banner |
+| Bonus: Voice Ask | Done | Web Speech API mic + optional voice reply (hidden when unsupported) |
+| Bonus: Push notifications | Skipped | Intentionally omitted to keep deployment simple and zero-cost |
+
+## AI Usage Log
+
+- **Development tooling:** Built iteratively with AI coding assistance (Antigravity / Gemini) following `BUILD_SPEC.md`, reviewed phase by phase, and tested with `pytest`, Docker Compose (`postgres` + `redis` + 2 API workers), and live `scripts/contract_test.py` runs against Render.
+- **Runtime AI providers:** `Gemini` (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`), `Groq` (`openai/gpt-oss-20b`), and `OpenRouter` (`OPENROUTER_MODEL`, default `openrouter/free`). Interactive calls (chat moderation, Ask) prioritize fast Groq first; bulk background commentary prioritizes Gemini first.
+
 ## What I'd Do Next
 
 - Add dedicated WebSocket fan-out gateways behind a load balancer with a hot in-memory ring buffer of the latest 200 balls to absorb reconnect storms.
