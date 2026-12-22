@@ -9,7 +9,7 @@ A mobile-first, real-time cricket match centre with AI commentary, grounded matc
 
 - **Auth & Roles (M1):** Email/password signup and login with `bcrypt` (cost 10 in worker thread) and HS256 JWTs. Client-supplied `role` on signup is ignored; admin routes enforce role server-side (`401` anonymous, `403` fan).
 - **Live Feed & Scoring Engine (M2):** Pure T20 rules engine (`backend/app/cricket.py`) handling wides, no-balls, byes, leg byes, strike swaps, over-end swaps, wicket bans on wides/no-balls, `overs` (legal balls only), and `runRate`, plus a live **This Over** pill strip and Innings 2 chase equation (`Target · Need X off Y · RRR`).
-- **Full Scorecard:** Monochrome white-and-black **Scorecard** tab (`GET /api/matches/:id/scorecard`) showing batters (`R`, `B`, `4s`, `6s`, `SR`, dismissal/`not out *`), `Did not bat`, `Extras`, `TOTAL`, `Fall of Wickets`, and bowlers (`O`, `M`, `R`, `W`, `Econ`) with live team switching.
+- **Full Scorecard:** Carbon Broadcast Dark **Scorecard** tab (`GET /api/matches/:id/scorecard`) showing batters (`R`, `B`, `4s`, `6s`, `SR`, dismissal/`not out *`), `Did not bat`, `Extras`, `TOTAL`, `Fall of Wickets` pills, and bowlers (`O`, `M`, `R`, `W`, `Econ`) with live team switching.
 - **Realtime Hub & Replay (M3):** Native WebSocket at `/ws?matchId=<id>&since=<seq>` with gapless, duplicate-free catch-up replay and jittered exponential backoff reconnect.
 - **Predictions & Leaderboard (M4):** Predict the next over's runs bucket (`0-5`, `6-10`, `11+`). Locked atomically on the first delivery (including wides), one pick per user per over, scored after the over (`10` exact, `3` adjacent, `0` otherwise), live leaderboard broadcast over WebSocket.
 - **Fan Chat & Moderation (M5):** Real-time per-match chat, sliding-window rate limit (`5` messages / `10s`), local English/Hindi/Marathi Latin-script blocklist, and AI moderation (`422`).
@@ -60,6 +60,8 @@ Both share the same Postgres and Redis instances; only the leader runs the ball 
 | `ADMIN_PASSWORD` | Yes | — | Seeded admin account password |
 | `GEMINI_API_KEY` | Optional | — | Gemini Flash-Lite (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`) |
 | `GROQ_API_KEY` | Optional | — | Groq fallback (`openai/gpt-oss-20b`, `reasoning_effort: low`) |
+| `OPENROUTER_API_KEY` | Optional | — | OpenRouter fallback (called only if Gemini and Groq fail) |
+| `OPENROUTER_MODEL` | Optional | `openrouter/free` | OpenRouter model id (`openrouter/free` or a specific `:free` model) |
 | `REDIS_URL` | Optional | — | Enables G1 pub/sub, distributed rate limit, and leader lock |
 | `BALL_INTERVAL` | Optional | `2.5` | Seconds between simulated deliveries |
 | `WEB_CONCURRENCY` | Optional | `1` | `uvicorn` worker count (`2` with Redis for G1) |

@@ -5,7 +5,8 @@ from app.ask import (
     classify_question_local,
     compute_ask_answer,
 )
-from app.llm import commentary_line_is_grounded, extract_json_object
+from app.config import Settings
+from app.llm import _providers, commentary_line_is_grounded, extract_json_object
 from app.script import DEMO_SCRIPT
 
 
@@ -84,3 +85,44 @@ def test_local_classifier_and_grounded_answers():
         {"intent": "score", "player": None, "innings": 2, "over": None},
         inn1_only,
     )
+
+
+def test_llm_provider_fallback_order():
+    from pathlib import Path
+
+    base = dict(
+        database_url="",
+        jwt_secret="s",
+        admin_email="",
+        admin_password="",
+        redis_url="",
+        ball_interval=2.5,
+        web_concurrency=1,
+        static_dir=Path("."),
+        instance_id="test",
+    )
+    all_keys = Settings(
+        gemini_api_key="g",
+        groq_api_key="q",
+        openrouter_api_key="o",
+        openrouter_model="openrouter/free",
+        **base,
+    )
+    names = [p["name"] for p in _providers(all_keys)]
+    assert names == [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "groq-gpt-oss-20b",
+        "openrouter-openrouter/free",
+    ]
+
+    only_openrouter = Settings(
+        gemini_api_key="",
+        groq_api_key="",
+        openrouter_api_key="o",
+        openrouter_model="meta-llama/llama-3.2-3b-instruct:free",
+        **base,
+    )
+    assert [p["name"] for p in _providers(only_openrouter)] == [
+        "openrouter-meta-llama/llama-3.2-3b-instruct:free"
+    ]

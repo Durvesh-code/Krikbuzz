@@ -37,6 +37,10 @@ services:
       BALL_INTERVAL: "2.5"
       WEB_CONCURRENCY: "1"
       INSTANCE_ID: api1
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openrouter/free}"
     ports:
       - "8001:8000"
     depends_on:
@@ -56,6 +60,10 @@ services:
       BALL_INTERVAL: "2.5"
       WEB_CONCURRENCY: "1"
       INSTANCE_ID: api2
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      OPENROUTER_MODEL: "${OPENROUTER_MODEL:-openrouter/free}"
     ports:
       - "8002:8000"
     depends_on:

@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 COMMENTARY_BATCH_SIZE = 20
 COMMENTARY_BATCH_DELAY_SECONDS = 10.0
@@ -53,6 +54,16 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "key": settings.groq_api_key,
                 "model": "openai/gpt-oss-20b",
                 "extra": {"reasoning_effort": "low"},
+            }
+        )
+    if settings.openrouter_api_key:
+        chain.append(
+            {
+                "name": f"openrouter-{settings.openrouter_model}",
+                "url": OPENROUTER_CHAT_URL,
+                "key": settings.openrouter_api_key,
+                "model": settings.openrouter_model,
+                "extra": {},
             }
         )
     return chain

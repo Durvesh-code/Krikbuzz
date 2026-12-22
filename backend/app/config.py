@@ -38,6 +38,8 @@ class Settings:
     admin_password: str
     gemini_api_key: str
     groq_api_key: str
+    openrouter_api_key: str
+    openrouter_model: str
     redis_url: str
     ball_interval: float
     web_concurrency: int
@@ -57,6 +59,8 @@ def load_settings() -> Settings:
         admin_password=os.environ.get("ADMIN_PASSWORD", ""),
         gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
         groq_api_key=os.environ.get("GROQ_API_KEY", "").strip(),
+        openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", "").strip(),
+        openrouter_model=os.environ.get("OPENROUTER_MODEL", "").strip() or "openrouter/free",
         redis_url=os.environ.get("REDIS_URL", "").strip(),
         ball_interval=float(os.environ.get("BALL_INTERVAL", "2.5")),
         web_concurrency=max(1, int(os.environ.get("WEB_CONCURRENCY", "1"))),
