@@ -27,7 +27,7 @@ function Avatar({ name }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-neutral-300 bg-neutral-100 font-mono-num text-[10px] font-semibold text-neutral-900"
+      className="font-mono-num flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-[#18181B] text-[10px] font-semibold text-zinc-200 sm:h-8 sm:w-8"
     >
       {initials(name)}
     </span>
@@ -66,7 +66,7 @@ export default function ScorecardTab({ matchId, lastSeq }) {
 
   if (loading && !data) {
     return (
-      <section className="rounded-2xl border border-neutral-200 bg-white p-8 text-center text-sm text-neutral-600">
+      <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-8 text-center text-sm text-[#A1A1AA]">
         Loading scorecard…
       </section>
     );
@@ -74,7 +74,10 @@ export default function ScorecardTab({ matchId, lastSeq }) {
 
   if (error && !data) {
     return (
-      <section role="alert" className="rounded-2xl border border-neutral-300 bg-white p-6 text-center text-sm text-neutral-900">
+      <section
+        role="alert"
+        className="rounded-2xl border border-[#E11D48]/35 bg-[#111113] p-6 text-center text-sm text-rose-200"
+      >
         {error}
       </section>
     );
@@ -86,7 +89,7 @@ export default function ScorecardTab({ matchId, lastSeq }) {
 
   if (!card) {
     return (
-      <section className="rounded-2xl border border-neutral-200 bg-white p-6 text-center text-sm text-neutral-600">
+      <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-6 text-center text-sm text-[#A1A1AA]">
         Scorecard not available yet.
       </section>
     );
@@ -95,10 +98,10 @@ export default function ScorecardTab({ matchId, lastSeq }) {
   return (
     <section
       aria-label="Full match scorecard"
-      className="overflow-hidden rounded-2xl border border-neutral-200 bg-white text-neutral-950"
+      className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111113] text-zinc-50"
     >
-      {/* Monochrome team innings switcher */}
-      <div className="border-b border-neutral-200 px-4 pt-3">
+      {/* MUM / BLR underline innings switcher */}
+      <div className="border-b border-white/[0.08] px-4 pt-2">
         <div role="tablist" aria-label="Innings selector" className="flex gap-6">
           {inningsList.map((inn) => {
             const isSelected = inn.innings === card.innings;
@@ -109,17 +112,21 @@ export default function ScorecardTab({ matchId, lastSeq }) {
                 type="button"
                 aria-selected={isSelected}
                 onClick={() => setSelectedInn(inn.innings)}
-                className={`border-b-2 pb-2.5 transition focus:outline-none focus:ring-2 focus:ring-neutral-900 ${
+                className={`whitespace-nowrap border-b-2 pb-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
                   isSelected
-                    ? "border-neutral-950 text-neutral-950"
-                    : "border-transparent text-neutral-500 hover:text-neutral-900"
+                    ? "border-white text-white"
+                    : "border-transparent text-[#71717A] hover:text-zinc-300"
                 }`}
               >
                 <span className="font-display text-lg font-bold tracking-wide uppercase">
                   {inn.shortName}
                 </span>
                 {inn.started && (
-                  <span className="font-mono-num ml-2 text-xs font-medium text-neutral-600">
+                  <span
+                    className={`font-mono-num ml-2 text-xs font-medium ${
+                      isSelected ? "text-[#A1A1AA]" : "text-[#71717A]"
+                    }`}
+                  >
                     {inn.runs}/{inn.wickets}
                   </span>
                 )}
@@ -131,149 +138,164 @@ export default function ScorecardTab({ matchId, lastSeq }) {
 
       {!card.started ? (
         <div className="p-8 text-center">
-          <p className="font-display text-xl font-bold text-neutral-950 uppercase">{card.team}</p>
-          <p className="mt-1 text-xs text-neutral-500">Yet to bat.</p>
+          <p className="font-display text-xl font-bold tracking-wide text-white uppercase">
+            {card.team}
+          </p>
+          <p className="mt-1 text-xs text-[#71717A]">Yet to bat.</p>
           {card.target && (
-            <p className="font-mono-num mt-2 text-xs font-semibold text-neutral-800">
+            <p className="font-mono-num mt-2 text-xs font-semibold text-[#F59E0B]">
               Target {card.target}
             </p>
           )}
         </div>
       ) : (
         <>
-          <div className="px-4 pt-3 pb-2">
+          {/* Batters table */}
+          <div className="overflow-x-auto">
             <table className="w-full table-fixed border-collapse text-left">
               <thead>
-                <tr className="border-b border-neutral-200 text-[11px] font-medium text-neutral-500">
-                  <th className="w-[46%] pb-2 font-medium">Batters</th>
-                  <th className="w-[10%] pb-2 text-right font-medium">R</th>
-                  <th className="w-[10%] pb-2 text-right font-medium">B</th>
-                  <th className="w-[9%] pb-2 text-right font-medium">4s</th>
-                  <th className="w-[9%] pb-2 text-right font-medium">6s</th>
-                  <th className="w-[16%] pb-2 text-right font-medium">SR</th>
+                <tr className="border-b border-white/[0.06] bg-[#161619] text-[11px] font-medium tracking-wider text-[#71717A] uppercase">
+                  <th className="w-[42%] py-2.5 pl-3 pr-1 sm:pl-4">Batters</th>
+                  <th className="w-[10%] whitespace-nowrap py-2.5 text-right">R</th>
+                  <th className="w-[10%] whitespace-nowrap py-2.5 text-right">B</th>
+                  <th className="w-[9%] whitespace-nowrap py-2.5 text-right">4s</th>
+                  <th className="w-[9%] whitespace-nowrap py-2.5 text-right">6s</th>
+                  <th className="w-[20%] whitespace-nowrap py-2.5 pl-1 pr-3 text-right sm:pr-4">SR</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-200">
+              <tbody className="divide-y divide-white/[0.06]">
                 {card.batters.map((b) => (
                   <tr key={b.name} className="align-middle">
-                    <td className="py-2.5 pr-2">
-                      <div className="flex items-center gap-2.5">
+                    <td className="py-2.5 pl-3 pr-1 sm:pl-4">
+                      <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
                         <Avatar name={b.name} />
                         <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-neutral-950">
+                          <p className="truncate text-[13px] font-semibold text-white">
                             {b.name}
-                            {!b.isOut ? "*" : ""}
+                            {!b.isOut ? (
+                              <span className="ml-0.5 text-[#22C55E]">*</span>
+                            ) : null}
                           </p>
-                          <p className="truncate text-[11px] text-neutral-500">
+                          <p
+                            className={`truncate text-[11px] ${
+                              !b.isOut ? "font-medium text-[#22C55E]" : "text-[#71717A]"
+                            }`}
+                          >
                             {b.status}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[13px] font-bold text-neutral-950">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[13px] font-bold text-white">
                       {b.runs}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[12px] text-[#A1A1AA]">
                       {b.balls}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[12px] text-[#A1A1AA]">
                       {b.fours}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[12px] text-[#A1A1AA]">
                       {b.sixes}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 pl-1 pr-3 text-right text-[12px] text-[#A1A1AA] sm:pr-4">
                       {b.sr.toFixed(1)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-
-            {card.didNotBat.length > 0 && (
-              <div className="border-t border-neutral-200 py-3 text-xs leading-relaxed text-neutral-700">
-                <span className="font-semibold text-neutral-950">Did not bat: </span>
-                {card.didNotBat.join(", ")}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between border-t border-neutral-200 py-3 text-xs">
-              <span className="font-semibold text-neutral-950">Extras</span>
-              <span className="font-mono-num text-neutral-800">
-                {formatExtras(card.extras)}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-neutral-200 py-3">
-              <span className="font-display text-lg font-bold tracking-wide text-neutral-950 uppercase">
-                Total
-              </span>
-              <span className="font-mono-num text-sm font-bold text-neutral-950">
-                {card.runs}/{card.wickets}{" "}
-                <span className="font-normal text-neutral-600">
-                  ({card.overs})
-                </span>
-              </span>
-            </div>
           </div>
 
-          <div className="border-t-[6px] border-neutral-100 px-4 py-3">
-            <h3 className="border-b border-neutral-200 pb-2 text-[11px] font-medium text-neutral-500">
+          {card.didNotBat.length > 0 && (
+            <div className="border-t border-white/[0.06] px-3 py-3 text-xs leading-relaxed text-[#71717A] sm:px-4">
+              <span className="font-medium text-[#A1A1AA]">Did not bat: </span>
+              {card.didNotBat.join(", ")}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between border-t border-white/[0.06] px-3 py-2.5 text-xs sm:px-4">
+            <span className="font-medium text-[#A1A1AA]">Extras</span>
+            <span className="font-mono-num text-[#A1A1AA]">
+              {formatExtras(card.extras)}
+            </span>
+          </div>
+
+          {/* Elevated TOTAL strip */}
+          <div className="flex items-center justify-between border-y border-white/[0.08] bg-[#18181B] px-3 py-3 sm:px-4">
+            <span className="font-display text-lg font-bold tracking-wider text-white uppercase">
+              Total
+            </span>
+            <span className="font-mono-num text-sm font-bold text-white">
+              {card.runs}/{card.wickets}{" "}
+              <span className="font-normal text-[#A1A1AA]">
+                ({card.overs})
+              </span>
+            </span>
+          </div>
+
+          {/* Fall of wickets pills */}
+          <div className="px-3 py-3.5 sm:px-4">
+            <h3 className="text-[11px] font-medium tracking-wider text-[#71717A] uppercase">
               Fall of wickets
             </h3>
             {card.fallOfWickets.length === 0 ? (
-              <p className="pt-2.5 text-xs text-neutral-500">No wickets fallen yet.</p>
+              <p className="mt-2 text-xs text-[#71717A]">No wickets fallen yet.</p>
             ) : (
-              <p className="pt-2.5 text-xs leading-relaxed text-neutral-700">
-                {card.fallOfWickets.map((w, idx) => (
-                  <span key={`${w.wicket}-${w.batter}`}>
-                    <strong className="font-mono-num font-semibold text-neutral-950">
+              <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                {card.fallOfWickets.map((w) => (
+                  <li
+                    key={`${w.wicket}-${w.batter}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#18181B] px-2 py-1 text-[11px]"
+                  >
+                    <span className="font-mono-num font-bold text-white">
                       {w.runs}/{w.wicket}
-                    </strong>{" "}
-                    ({w.batter}, <span className="font-mono-num">{w.over}</span> ov)
-                    {idx < card.fallOfWickets.length - 1 ? ", " : ""}
-                  </span>
+                    </span>
+                    <span className="text-[#A1A1AA]">{w.batter}</span>
+                    <span className="font-mono-num text-[#71717A]">{w.over}</span>
+                  </li>
                 ))}
-              </p>
+              </ul>
             )}
           </div>
 
-          <div className="border-t-[6px] border-neutral-100 px-4 pt-3 pb-2">
+          {/* Bowlers table */}
+          <div className="overflow-x-auto border-t border-white/[0.08]">
             <table className="w-full table-fixed border-collapse text-left">
               <thead>
-                <tr className="border-b border-neutral-200 text-[11px] font-medium text-neutral-500">
-                  <th className="w-[46%] pb-2 font-medium">Bowlers</th>
-                  <th className="w-[10%] pb-2 text-right font-medium">O</th>
-                  <th className="w-[10%] pb-2 text-right font-medium">M</th>
-                  <th className="w-[10%] pb-2 text-right font-medium">R</th>
-                  <th className="w-[8%] pb-2 text-right font-medium">W</th>
-                  <th className="w-[16%] pb-2 text-right font-medium">Econ</th>
+                <tr className="border-b border-white/[0.06] bg-[#161619] text-[11px] font-medium tracking-wider text-[#71717A] uppercase">
+                  <th className="w-[42%] py-2.5 pl-3 pr-1 sm:pl-4">Bowlers</th>
+                  <th className="w-[11%] whitespace-nowrap py-2.5 text-right">O</th>
+                  <th className="w-[9%] whitespace-nowrap py-2.5 text-right">M</th>
+                  <th className="w-[10%] whitespace-nowrap py-2.5 text-right">R</th>
+                  <th className="w-[9%] whitespace-nowrap py-2.5 text-right">W</th>
+                  <th className="w-[19%] whitespace-nowrap py-2.5 pl-1 pr-3 text-right sm:pr-4">Econ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-neutral-200">
+              <tbody className="divide-y divide-white/[0.06]">
                 {card.bowlers.map((bw) => (
                   <tr key={bw.name} className="align-middle">
-                    <td className="py-2.5 pr-2">
-                      <div className="flex items-center gap-2.5">
+                    <td className="py-2.5 pl-3 pr-1 sm:pl-4">
+                      <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
                         <Avatar name={bw.name} />
-                        <p className="truncate text-[13px] font-medium text-neutral-950">
+                        <p className="truncate text-[13px] font-medium text-white">
                           {bw.name}
                         </p>
                       </div>
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[12px] text-[#A1A1AA]">
                       {bw.overs}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[12px] text-[#A1A1AA]">
                       {bw.maidens}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[12px] text-[#A1A1AA]">
                       {bw.runs}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[13px] font-bold text-neutral-950">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 text-right text-[13px] font-bold text-white">
                       {bw.wickets}
                     </td>
-                    <td className="font-mono-num py-2.5 text-right text-[12px] text-neutral-700">
+                    <td className="font-mono-num whitespace-nowrap py-2.5 pl-1 pr-3 text-right text-[12px] text-[#A1A1AA] sm:pr-4">
                       {bw.econ.toFixed(2)}
                     </td>
                   </tr>
@@ -282,17 +304,22 @@ export default function ScorecardTab({ matchId, lastSeq }) {
             </table>
           </div>
 
-          <footer className="border-t-[6px] border-neutral-100 bg-neutral-50 px-4 py-3 text-[11px] leading-relaxed text-neutral-600">
+          {/* Match info footer */}
+          <footer className="border-t border-white/[0.06] bg-[#161619] px-3 py-3 text-[11px] leading-relaxed text-[#A1A1AA] sm:px-4">
             <p>
-              <span className="font-semibold text-neutral-900">Match:</span>{" "}
-              {data.title} (T20 Demo · Match <span className="font-mono-num">#{data.cycle}</span>)
+              <span className="font-medium text-zinc-200">Match:</span>{" "}
+              {data.title} · T20 Demo · Match{" "}
+              <span className="font-mono-num">#{data.cycle}</span>
             </p>
             <p>
-              <span className="font-semibold text-neutral-900">Run rate:</span>{" "}
+              <span className="font-medium text-zinc-200">Run rate:</span>{" "}
               <span className="font-mono-num">{card.runRate.toFixed(2)}</span>
               {card.target ? (
                 <>
-                  {" "}· Target <span className="font-mono-num font-semibold text-neutral-900">{card.target}</span>
+                  {" "}· Target{" "}
+                  <span className="font-mono-num font-semibold text-[#F59E0B]">
+                    {card.target}
+                  </span>
                 </>
               ) : null}
             </p>
