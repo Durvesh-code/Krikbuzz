@@ -34,7 +34,7 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "url": GEMINI_CHAT_URL,
                 "key": settings.gemini_api_key,
                 "model": "gemini-3.5-flash-lite",
-                "extra": {"reasoning_effort": "low"},
+                "extra": {"reasoning_effort": "minimal"},
             }
         )
         chain.append(
@@ -43,7 +43,7 @@ def _providers(settings: Settings) -> list[dict[str, Any]]:
                 "url": GEMINI_CHAT_URL,
                 "key": settings.gemini_api_key,
                 "model": "gemini-3.1-flash-lite",
-                "extra": {"reasoning_effort": "low"},
+                "extra": {"reasoning_effort": "minimal"},
             }
         )
     if settings.groq_api_key:
@@ -166,9 +166,9 @@ async def moderate_chat(text: str, settings: Settings) -> bool | None:
     raw = await chat_completion(
         messages,
         settings,
-        timeout_s=2.0,
-        max_tokens=128,
-        total_budget_s=2.5,
+        timeout_s=3.5,
+        max_tokens=256,
+        total_budget_s=5.0,
     )
     parsed = extract_json_object(raw)
     if parsed is None or not isinstance(parsed.get("abusive"), bool):
